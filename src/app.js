@@ -3,6 +3,7 @@ const cors = require("cors");
 const config = require("./config/env");
 const { connectDB } = require("./config/db");
 const healthRoutes = require("./routes/health.routes");
+const userRoutes = require("./routes/user.routes");
 const { notFound, errorHandler } = require("./middleware/errorHandler");
 
 const app = express();
@@ -52,6 +53,9 @@ app.get("/", (req, res) => {
 // GET /health and GET /api/health
 app.use("/", healthRoutes);
 app.use("/api", healthRoutes);
+
+// GET /api/me (JWT via JWKS + user loaded from MongoDB)
+app.use("/api", userRoutes);
 
 // Central error handling (404s first, then the error handler itself).
 app.use(notFound);
