@@ -1,0 +1,60 @@
+const express = require("express");
+const cors = require("cors");
+const config = require("./config/env");
+const { connectDB } = require("./config/db");
+const healthRoutes = require("./routes/health.routes");
+const { notFound, errorHandler } = require("./middleware/errorHandler");
+
+const app = express();
+
+// CORS: only allow the client origin(s) listed in CLIENT_URL.
+// Requests without an Origin header (curl, Postman, servers) are allowed.
+app.use(
+  cors({
+    origin(origin, callback) {
+      if (!origin) {
+        return callback(null, true);
+      }
+      if (
+        config.clientOrigins.includes("*") ||
+        config.clientOrigins.includes(origin)
+      ) {
+        return callback(null, true);
+      }
+      const error = new Error(`CORS: Origin ${origin} is not allowed`);
+      error.statusCode = 403;
+      return callback(error);
+    },
+    credentials: true,
+  })
+);
+
+app.use(express.json());
+app.use(express.urlencoded({ extended: true }));
+
+// Make sure MongoDB is connected before handling a request.
+// Locally this is immediate after startup; on Vercel it connects on the
+// first request of a warm serverless instance and reuses the connection.
+app.use(async (req, res, next) => {
+  await connectDB();
+  next();
+});
+
+app.get("/", (req, res) => {
+  res.status(200).json({
+    success: true,
+    message: "Assignment 10 server is running",
+    health: "/health",
+    apiHealth: "/api/health",
+  });
+});
+
+// GET /health and GET /api/health
+app.use("/", healthRoutes);
+app.use("/api", healthRoutes);
+
+// Central error handling (404s first, then the error handler itself).
+app.use(notFound);
+app.use(errorHandler);
+
+module.exports = app;
