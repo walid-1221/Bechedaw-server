@@ -1,16 +1,22 @@
-const mongoose = require("mongoose");
+const { MongoClient } = require("mongodb");
 const config = require("./env");
 
+// Official MongoDB Node.js driver (no Mongoose).
+let cachedClient = null;
+let cachedDb = null;
 let connectionPromise = null;
-
-const stateNames = ["disconnected", "connected", "connecting", "disconnecting"];
+let dbStatus = "disconnected";
 
 function getDbStatus() {
-  return stateNames[mongoose.connection.readyState] || "unknown";
+  return dbStatus;
+}
+
+function getDb() {
+  return cachedDb;
 }
 
 /**
- * Connect to MongoDB once and reuse the connection.
+ * Connect to MongoDB once and reuse the client/Db.
  * Safe to call on every request: on Vercel (serverless) the cached
  * promise/connection is reused across warm invocations, and a failed
  * attempt is cleared so the next request retries instead of staying broken.
@@ -25,20 +31,30 @@ async function connectDB() {
     return false;
   }
 
-  if (mongoose.connection.readyState === 1) {
+  if (cachedDb) {
     return true;
   }
 
   if (!connectionPromise) {
-    connectionPromise = mongoose
-      .connect(config.mongoUri, { serverSelectionTimeoutMS: 5000 })
+    dbStatus = "connecting";
+    const client = new MongoClient(config.mongoUri, {
+      serverSelectionTimeoutMS: 5000,
+    });
+
+    connectionPromise = client
+      .connect()
       .then(() => {
-        console.log(`MongoDB connected: ${mongoose.connection.host}`);
+        cachedClient = client;
+        cachedDb = client.db();
+        dbStatus = "connected";
+        console.log("MongoDB connected");
         return true;
       })
-      .catch((error) => {
+      .catch(async (error) => {
         console.error("MongoDB connection failed:", error.message);
+        dbStatus = "disconnected";
         connectionPromise = null;
+        await client.close().catch(() => {});
         return false;
       });
   }
@@ -46,4 +62,14 @@ async function connectDB() {
   return connectionPromise;
 }
 
-module.exports = { connectDB, getDbStatus };
+async function closeDB() {
+  connectionPromise = null;
+  if (cachedClient) {
+    await cachedClient.close().catch(() => {});
+  }
+  cachedClient = null;
+  cachedDb = null;
+  dbStatus = "disconnected";
+}
+
+module.exports = { connectDB, closeDB, getDb, getDbStatus };

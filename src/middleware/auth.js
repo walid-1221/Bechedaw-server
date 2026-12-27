@@ -1,6 +1,6 @@
-const mongoose = require("mongoose");
 const { createRemoteJWKSet, jwtVerify } = require("jose");
 const config = require("../config/env");
+const { getDb } = require("../config/db");
 const { User, isBannedUser, toPublicUser } = require("../models/User");
 
 // Remote JWKS for the Better Auth JWT plugin (created once; jose caches
@@ -56,7 +56,7 @@ async function authenticate(req) {
     throw httpError(401, "Token does not identify a user.");
   }
 
-  if (mongoose.connection.readyState !== 1) {
+  if (!getDb()) {
     throw httpError(503, "Database is not connected.");
   }
 

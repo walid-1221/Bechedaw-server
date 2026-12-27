@@ -1,6 +1,7 @@
 # Assignment 10 — Server
 
-Express + MongoDB (Mongoose) API with CORS, dotenv, a central error
+Express + MongoDB (official native driver, no Mongoose) API with
+CORS, dotenv, a central error
 handler, and `GET /health`. Runs locally with `npm run dev` and on
 Vercel as a serverless function via `api/index.js` + `vercel.json`.
 
@@ -47,12 +48,14 @@ server verifies them in `src/middleware/auth.js`:
 
 1. `verifyAuth` — verifies the Bearer JWT signature against the remote
    JWKS (`jose`) including issuer/audience/expiry, loads the user from
-   the shared MongoDB `user` collection (Better Auth's table), blocks
-   banned users (`banned: true` with a future/no `banExpires` → 403),
-   and sets `req.user` to a serialized allow-listed object
-   (`id, name, email, emailVerified, image, role, sellerStatus, banned,
-   banReason, banExpires, createdAt, updatedAt`). Missing/invalid/expired
-   token or unknown user → 401.
+   the shared MongoDB **`users`** collection (Better Auth's table, read
+   with the native driver in `src/models/User.js`), blocks banned users
+   (`isBanned: true` with a future/no `banExpires` → 403), and sets
+   `req.user` to a serialized allow-listed object (`id, name, email,
+   emailVerified, profileImage, phone, address, businessName,
+   businessDescription, wishlist, role, sellerStatus, isBanned,
+   banReason, banExpires, createdAt, updatedAt`).
+   Missing/invalid/expired token or unknown user → 401.
 2. `requireRole(...roles)` — role guard checked against the DB-loaded
    user, e.g. `router.delete("/x", verifyAuth, requireRole("admin"), …)`.
    → 403 when the role doesn't match.
@@ -64,7 +67,7 @@ server verifies them in `src/middleware/auth.js`:
 
 Authorization always uses the freshly loaded DB record, never role
 claims from the token. There is no approve/ban UI in this assignment:
-approve a seller or ban a user by setting `sellerStatus` / `banned`,
+approve a seller or ban a user by setting `sellerStatus` / `isBanned`,
 `banReason`, `banExpires` on the user document in MongoDB.
 
 Unknown routes and errors go through the central handler in

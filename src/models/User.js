@@ -1,51 +1,39 @@
-const mongoose = require("mongoose");
+const { ObjectId } = require("mongodb");
+const { getDb } = require("../config/db");
 
-// Better Auth owns the "user" collection in the same MongoDB database
-// (via its MongoDB adapter in client/src/lib/auth.js). This read model
-// mirrors its fields so the Express API can load the current user and
-// enforce role / sellerStatus / banned from the database — the source
-// of truth — instead of trusting claims inside the JWT.
+// Better Auth owns the "users" collection in the same MongoDB database
+// (via its MongoDB adapter in client/src/lib/auth.js, with
+// user.modelName = "users"). This module is a thin repository over that
+// collection using the official MongoDB driver (no Mongoose), so the
+// Express API can load the current user and enforce
+// role / sellerStatus / isBanned from the database — the source of
+// truth — instead of trusting claims inside the JWT.
 //
-// Better Auth's Mongo adapter stores `id` as `_id`:
-// a generated ObjectId (its default ID generator), which the JWT `sub`
-// claim carries as a 24-hex string. Lookups therefore try ObjectId
-// first and fall back to the raw string.
-const userSchema = new mongoose.Schema(
-  {
-    _id: { type: mongoose.Schema.Types.Mixed },
-    name: String,
-    email: String,
-    emailVerified: Boolean,
-    image: String,
-    role: String,
-    sellerStatus: String,
-    banned: Boolean,
-    banReason: String,
-    banExpires: Date,
-    createdAt: Date,
-    updatedAt: Date,
-  },
-  {
-    collection: "user",
-    strict: false,
-    // Never let Mongoose cast a query _id into an ObjectId by itself:
-    // _id is Mixed above, so values pass through unchanged.
-  }
-);
+// Stored assignment field names (see client/src/lib/auth.js):
+//   profileImage (Better Auth's `image`, mapped via user.fields),
+//   isBanned, phone, address, businessName, businessDescription,
+//   wishlist (array of product ids), role, sellerStatus,
+//   banReason, banExpires.
+//
+// Better Auth's Mongo adapter stores `id` as `_id`: a generated
+// ObjectId, which the JWT `sub` claim carries as a 24-hex string.
+// Lookups therefore try ObjectId first and fall back to the raw string.
+async function findByAuthId(authId) {
+  const db = getDb();
+  if (!db) return null;
 
-userSchema.statics.findByAuthId = function findByAuthId(authId) {
   const candidates = [];
   if (/^[a-fA-F0-9]{24}$/.test(authId)) {
-    candidates.push(new mongoose.Types.ObjectId(authId));
+    candidates.push(new ObjectId(authId));
   }
   candidates.push(authId);
 
-  return this.findOne({ _id: { $in: candidates } }).lean();
-};
+  return db.collection("users").findOne({ _id: { $in: candidates } });
+}
 
-// A ban is active while banned=true and (no expiry or expiry in the future).
+// A ban is active while isBanned=true and (no expiry or expiry in the future).
 function isBannedUser(user, now = new Date()) {
-  if (!user || user.banned !== true) return false;
+  if (!user || user.isBanned !== true) return false;
   if (!user.banExpires) return true;
   return new Date(user.banExpires).getTime() > now.getTime();
 }
@@ -54,25 +42,33 @@ function isBannedUser(user, now = new Date()) {
 // Anything not listed here (internal/plugin fields) never leaves the server.
 function toPublicUser(user) {
   if (!user) return null;
-  const banned = isBannedUser(user);
+  const isBanned = isBannedUser(user);
 
   return {
     id: String(user._id ?? user.id),
     name: user.name ?? null,
     email: user.email ?? null,
     emailVerified: Boolean(user.emailVerified),
-    image: user.image || null,
+    // Stored as profileImage; fall back to legacy `image` just in case.
+    profileImage: user.profileImage || user.image || null,
+    phone: user.phone || null,
+    address: user.address || null,
+    businessName: user.businessName || null,
+    businessDescription: user.businessDescription || null,
+    wishlist: Array.isArray(user.wishlist) ? user.wishlist : [],
     role: user.role || "user",
     // Buyers have no sellerStatus (null); sellers are pending/approved/rejected.
     sellerStatus: user.sellerStatus || null,
-    banned,
-    banReason: banned ? user.banReason || null : null,
-    banExpires: banned && user.banExpires ? user.banExpires : null,
+    isBanned,
+    banReason: isBanned ? user.banReason || null : null,
+    banExpires: isBanned && user.banExpires ? user.banExpires : null,
     createdAt: user.createdAt ?? null,
     updatedAt: user.updatedAt ?? null,
   };
 }
 
-const User = mongoose.models.User || mongoose.model("User", userSchema);
+// Kept as a `User` object with the same call shape the middleware used
+// before the native-driver migration.
+const User = { findByAuthId };
 
-module.exports = { User, isBannedUser, toPublicUser };
+module.exports = { User, findByAuthId, isBannedUser, toPublicUser };
