@@ -4,6 +4,9 @@ const config = require("./config/env");
 const { connectDB } = require("./config/db");
 const healthRoutes = require("./routes/health.routes");
 const userRoutes = require("./routes/user.routes");
+const categoryRoutes = require("./routes/category.routes");
+const listingRoutes = require("./routes/listing.routes");
+const { ensureIndexes } = require("./models/indexes");
 const { notFound, errorHandler } = require("./middleware/errorHandler");
 
 const app = express();
@@ -37,7 +40,9 @@ app.use(express.urlencoded({ extended: true }));
 // Locally this is immediate after startup; on Vercel it connects on the
 // first request of a warm serverless instance and reuses the connection.
 app.use(async (req, res, next) => {
-  await connectDB();
+  if (await connectDB()) {
+    await ensureIndexes();
+  }
   next();
 });
 
@@ -56,6 +61,10 @@ app.use("/api", healthRoutes);
 
 // GET /api/me (JWT via JWKS + user loaded from MongoDB)
 app.use("/api", userRoutes);
+
+// Categories and listings
+app.use("/api", categoryRoutes);
+app.use("/api", listingRoutes);
 
 // Central error handling (404s first, then the error handler itself).
 app.use(notFound);

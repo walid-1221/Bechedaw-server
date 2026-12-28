@@ -40,6 +40,77 @@ itself responds.
 - `GET /` — service info
 - `GET /health` and `GET /api/health` — health check
 - `GET /api/me` — current user (requires `Authorization: Bearer <jwt>`)
+- Categories and listings — see below
+
+## Categories
+
+Categories live in the `categories` collection: `name`, `slug`
+(generated from the name), `description`, `image`, timestamps.
+Public responses include `listingCount` (approved listings only).
+
+| Endpoint | Access | Description |
+| --- | --- | --- |
+| `GET /api/categories` | public | List all categories |
+| `GET /api/categories/:id` | public | Details by ObjectId or slug |
+| `POST /api/categories` | admin | Create (`name` required; duplicate name → 409) |
+| `PATCH` / `PUT /api/categories/:id` | admin | Update name/description/image (slug regenerates on rename) |
+| `DELETE /api/categories/:id` | admin | Delete; **409 while any listings exist in it** |
+
+## Listings
+
+Listing fields: `title`, `description`, `price`, `categoryId`,
+`condition` (`new` | `used` | `refurbished`), `location`, `images`
+(array of http(s) URLs, max 10; a single `image` URL is also accepted
+on input), `sellerId`, `status` (`pending` | `approved` | `rejected`),
+`featured`, `views`, timestamps. All input is validated (400 on
+invalid values); `sellerId`, `status`, `featured` and `views` in a
+request body are always ignored — they are set by the server.
+
+| Endpoint | Access | Description |
+| --- | --- | --- |
+| `POST /api/listings` | approved seller | Create with `status: "pending"`; `sellerId` from token |
+| `GET /api/listings` | public | Approved only; see query params below |
+| `GET /api/listings/:id` | public (+ owner/admin preview) | Approved only; counts a view (owner previews don't count) |
+| `PATCH` / `PUT /api/listings/:id` | owner | Edit own listing |
+| `DELETE /api/listings/:id` | owner | Delete own listing |
+| `GET /api/my-listings` (alias `/api/listings/my`) | signed-in | Own listings, all statuses |
+| `GET /api/admin/listings` (alias `/api/listings/admin`) | admin | All listings, all statuses |
+| `PATCH /api/listings/:id/approve` | admin | Set status `approved` |
+| `PATCH /api/listings/:id/reject` | admin | Set status `rejected` |
+| `PATCH /api/listings/:id/feature` | admin | Feature (approved only; body `{featured:false}` unfeatures) |
+| `PATCH /api/listings/:id/unfeature` | admin | Remove featured flag |
+| `DELETE /api/listings/:id/remove` | admin | Remove any listing |
+
+Public list query params (all MongoDB queries): `search` (alias `q`;
+case-insensitive match on title **or** description), `category`
+(ObjectId or slug; also `categoryId`/`categorySlug`), `minPrice`,
+`maxPrice`, `condition`, `location` (case-insensitive substring),
+`sort` = `price-asc` | `price-desc` | `newest` | `oldest` | `views`,
+`page` (default 1), `limit` (default 20, max 100). Responses include
+`pagination: { page, limit, total, totalPages }`. Owner/admin lists
+additionally accept a validated `status` filter (admin list also
+`sellerId`).
+
+To become an approved seller or an admin (no admin UI in this
+assignment): set `sellerStatus: "approved"` / `role: "admin"` on the
+user document in the `users` collection in MongoDB.
+
+## Seed the 6 starter categories
+
+With `MONGODB_URI` set in `server/.env` (see `.env.example`), from the
+**`server/` directory**:
+
+```bash
+npm run seed:categories
+# equivalent: npm run seed
+# or directly: node src/seed/seedCategories.js
+```
+
+This upserts Electronics, Fashion, Home & Living, Vehicles,
+Books & Media, and Sports & Outdoors by slug, so running it again is
+safe (it updates instead of duplicating). It prints each category with
+its approved-listing count when done. To run before any user exists is
+fine — categories don't depend on users.
 
 ## Authentication & authorization
 
