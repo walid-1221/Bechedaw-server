@@ -67,8 +67,25 @@ function toPublicUser(user) {
   };
 }
 
+function toObjectIdOrString(id) {
+  return /^[a-fA-F0-9]{24}$/.test(String(id)) ? new ObjectId(String(id)) : id;
+}
+
+async function findById(id) {
+  return findByAuthId(String(id));
+}
+
+async function updateById(id, fields) {
+  const db = getDb();
+  if (!db) return null;
+  await db
+    .collection("users")
+    .updateOne({ _id: toObjectIdOrString(id) }, { $set: { ...fields, updatedAt: new Date() } });
+  return findById(id);
+}
+
 // Kept as a `User` object with the same call shape the middleware used
 // before the native-driver migration.
-const User = { findByAuthId };
+const User = { findByAuthId, findById, updateById };
 
-module.exports = { User, findByAuthId, isBannedUser, toPublicUser };
+module.exports = { User, findByAuthId, findById, isBannedUser, toObjectIdOrString, toPublicUser, updateById };

@@ -18,6 +18,17 @@ async function ensureIndexes() {
         ["listings", { sellerId: 1, createdAt: -1 }, {}],
         ["listings", { categoryId: 1, status: 1 }, {}],
         ["listings", { status: 1, price: 1 }, {}],
+        ["users", { role: 1, sellerStatus: 1 }, {}],
+        ["sellerApplications", { userId: 1, status: 1 }, {}],
+        // One pending application per user, enforced by MongoDB too
+        // (application code checks first and returns 409).
+        [
+          "sellerApplications",
+          { userId: 1 },
+          { unique: true, partialFilterExpression: { status: "pending" } },
+        ],
+        ["notifications", { userId: 1, createdAt: -1 }, {}],
+        ["notifications", { userId: 1, isRead: 1 }, {}],
       ];
       for (const [name, keys, options] of specs) {
         try {

@@ -41,6 +41,7 @@ itself responds.
 - `GET /health` and `GET /api/health` — health check
 - `GET /api/me` — current user (requires `Authorization: Bearer <jwt>`)
 - Categories and listings — see below
+- Seller applications, admin seller management, notifications — see below
 
 ## Categories
 
@@ -94,6 +95,37 @@ additionally accept a validated `status` filter (admin list also
 To become an approved seller or an admin (no admin UI in this
 assignment): set `sellerStatus: "approved"` / `role: "admin"` on the
 user document in the `users` collection in MongoDB.
+
+## Seller applications & seller management
+
+A logged-in user applies from **Become a Seller**
+(`/dashboard/user/become-seller` in the client). Applications are
+stored in `sellerApplications` as `{ userId, businessName,
+businessDescription, documentImage, status, reviewedBy, reviewedAt,
+rejectionReason, createdAt, updatedAt }`.
+
+| Endpoint | Access | Description |
+| --- | --- | --- |
+| `POST /api/seller-applications` | logged-in | Submit (`businessName`, `businessDescription`, `documentImage` URL — `nidImage` also accepted). One **pending** application per user (409 on duplicate; also 409 if already an approved seller) |
+| `GET /api/seller-applications/me` | logged-in | My applications (`data` = latest, `applications` = all mine) |
+| `GET /api/seller-applications/:id` | owner / admin | One application |
+| `GET /api/seller-applications` | admin | List all (filters: `status`, `userId`; paginated) |
+| `PATCH /api/seller-applications/:id/approve` | admin | Approve → user becomes `role: "seller"`, `sellerStatus: "approved"` |
+| `PATCH /api/seller-applications/:id/reject` | admin | Reject (optional `{reason}`) → buyer stays `role: "user"` |
+| `PATCH /api/admin/sellers/:userId/approve` | admin | Approve a seller who registered as pending |
+| `PATCH /api/admin/sellers/:userId/reject` | admin | Reject a pending seller (returns them to buyer; optional `{reason}`) |
+| `PATCH /api/admin/users/:userId/promote-to-seller` | admin | Promote any user (except admins / existing approved sellers) directly to approved seller; resolves a pending application if one exists |
+| `GET /api/notifications/me` (alias `/api/notifications`) | logged-in | My notifications, newest first (+ `unreadCount`) |
+| `PATCH /api/notifications/:id/read` | logged-in (owner) | Mark one of my notifications read |
+
+Every approve/reject/promote decision saves `reviewedBy` (admin user
+id) and `reviewedAt` (on the application; as `sellerReviewedBy` /
+`sellerReviewedAt` on the user for the seller-management endpoints),
+updates the user record, and creates a `notifications` document
+(`seller_application_approved`, `seller_application_rejected`,
+`seller_approved`, `seller_rejected`, or `promoted_to_seller`).
+Reviewing an already-reviewed application or acting on a user who is
+not a pending seller returns 409.
 
 ## Seed the 6 starter categories
 

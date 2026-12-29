@@ -6,6 +6,8 @@ const healthRoutes = require("./routes/health.routes");
 const userRoutes = require("./routes/user.routes");
 const categoryRoutes = require("./routes/category.routes");
 const listingRoutes = require("./routes/listing.routes");
+const sellerApplicationRoutes = require("./routes/sellerApplication.routes");
+const notificationRoutes = require("./routes/notification.routes");
 const { ensureIndexes } = require("./models/indexes");
 const { notFound, errorHandler } = require("./middleware/errorHandler");
 
@@ -65,6 +67,10 @@ app.use("/api", userRoutes);
 // Categories and listings
 app.use("/api", categoryRoutes);
 app.use("/api", listingRoutes);
+
+// Seller applications, admin seller management, notifications
+app.use("/api", sellerApplicationRoutes);
+app.use("/api", notificationRoutes);
 
 // Central error handling (404s first, then the error handler itself).
 app.use(notFound);
