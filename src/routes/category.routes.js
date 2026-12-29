@@ -32,6 +32,7 @@ function parseCategoryBody(body, { partial }) {
   } else if (!partial) {
     data.image = null;
   }
+if (hasOwn(body, "isActive")) data.isActive = body.isActive === true;
 
   return data;
 }
@@ -45,7 +46,7 @@ async function resolveCategoryOr404(idOrSlug) {
 // GET /api/categories — public list (with approved-listing counts)
 router.get("/categories", async (req, res, next) => {
   try {
-    const docs = await Category.listWithCounts();
+    const docs = await Category.listWithCounts({ activeOnly: true });
     res.status(200).json({
       success: true,
       data: docs.map((doc) => Category.serializeCategory(doc, doc.listingCount)),
@@ -138,6 +139,14 @@ router.delete("/categories/:id", verifyAuth, requireRole("admin"), async (req, r
       message: "Category deleted.",
       data: { id: String(category._id) },
     });
+  } catch (error) {
+    next(error);
+  }
+});
+router.get("/admin/categories", verifyAuth, requireRole("admin"), async (req, res, next) => {
+  try {
+    const docs = await Category.listWithCounts();
+    res.json({ success: true, data: docs.map((d) => Category.serializeCategory(d, d.listingCount)) });
   } catch (error) {
     next(error);
   }

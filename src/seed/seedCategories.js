@@ -16,42 +16,12 @@ const Category = require("../models/Category");
 const { ensureIndexes } = require("../models/indexes");
 
 const CATEGORIES = [
-  {
-    name: "Electronics",
-    slug: "electronics",
-    description: "Phones, laptops, cameras, audio and other gadgets.",
-    image: null,
-  },
-  {
-    name: "Fashion",
-    slug: "fashion",
-    description: "Clothing, shoes, watches and accessories.",
-    image: null,
-  },
-  {
-    name: "Home & Living",
-    slug: "home-living",
-    description: "Furniture, decor, kitchen and household items.",
-    image: null,
-  },
-  {
-    name: "Vehicles",
-    slug: "vehicles",
-    description: "Cars, motorcycles, bicycles and vehicle parts.",
-    image: null,
-  },
-  {
-    name: "Books & Media",
-    slug: "books-media",
-    description: "Books, movies, music and games.",
-    image: null,
-  },
-  {
-    name: "Sports & Outdoors",
-    slug: "sports-outdoors",
-    description: "Fitness equipment, outdoor gear and sporting goods.",
-    image: null,
-  },
+  { name: "Electronics", slug: "electronics", description: "Phones, laptops and gadgets.", image: null },
+  { name: "Furniture", slug: "furniture", description: "Beds, tables, chairs and sofas.", image: null },
+  { name: "Vehicles", slug: "vehicles", description: "Cars, bikes and parts.", image: null },
+  { name: "Books", slug: "books", description: "Textbooks, novels and more.", image: null },
+  { name: "Fashion", slug: "fashion", description: "Clothing, shoes and accessories.", image: null },
+  { name: "Home Appliances", slug: "home-appliances", description: "Fridges, fans, ovens and more.", image: null },
 ];
 
 async function seedCategories(db) {
