@@ -84,8 +84,22 @@ async function updateById(id, fields) {
   return findById(id);
 }
 
+async function listUsers(filter, { skip, limit }) {
+  const db = getDb();
+  if (!db) return { docs: [], total: 0 };
+  const total = await db.collection("users").countDocuments(filter);
+  const docs = await db
+    .collection("users")
+    .find(filter)
+    .sort({ createdAt: -1 })
+    .skip(skip)
+    .limit(limit)
+    .toArray();
+  return { docs, total };
+}
+
 // Kept as a `User` object with the same call shape the middleware used
 // before the native-driver migration.
-const User = { findByAuthId, findById, updateById };
+const User = { findByAuthId, findById, listUsers, updateById };
 
-module.exports = { User, findByAuthId, findById, isBannedUser, toObjectIdOrString, toPublicUser, updateById };
+module.exports = { User, findByAuthId, findById, isBannedUser, listUsers, toObjectIdOrString, toPublicUser, updateById };

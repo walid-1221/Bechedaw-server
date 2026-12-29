@@ -23,6 +23,7 @@ const {
 } = require("../utils/validate");
 const Category = require("../models/Category");
 const Listing = require("../models/Listing");
+const { createNotification } = require("../models/Notification");
 
 const router = express.Router();
 
@@ -324,6 +325,25 @@ async function loadAdminListing(req) {
   return listing;
 }
 
+/** Notify the seller about an approve/reject listing decision. */
+async function notifySellerOfListingDecision(listing, status) {
+  try {
+    await createNotification({
+      userId: listing.sellerId,
+      type: status === "approved" ? "listing_approved" : "listing_rejected",
+      title:
+        status === "approved" ? "Listing approved" : "Listing rejected",
+      message:
+        status === "approved"
+          ? `Your listing "${listing.title}" was approved and is now live.`
+          : `Your listing "${listing.title}" was rejected by an admin.`,
+      listingId: listing._id,
+    });
+  } catch (error) {
+    console.error("Could not create listing decision notification:", error.message);
+  }
+}
+
 router.patch(
   "/listings/:id/approve",
   verifyAuth,
@@ -332,6 +352,7 @@ router.patch(
     try {
       const listing = await loadAdminListing(req);
       const updated = await Listing.updateStatus(String(listing._id), "approved");
+      await notifySellerOfListingDecision(listing, "approved");
       res.status(200).json({ success: true, data: Listing.serializeListing(updated) });
     } catch (error) {
       next(error);
@@ -347,6 +368,7 @@ router.patch(
     try {
       const listing = await loadAdminListing(req);
       const updated = await Listing.updateStatus(String(listing._id), "rejected");
+      await notifySellerOfListingDecision(listing, "rejected");
       res.status(200).json({ success: true, data: Listing.serializeListing(updated) });
     } catch (error) {
       next(error);

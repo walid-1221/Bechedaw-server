@@ -2,6 +2,7 @@ const express = require("express");
 const { verifyAuth, requireRole } = require("../middleware/auth");
 const { httpError } = require("../utils/httpError");
 const {
+  escapeRegExp,
   hasOwn,
   isObjectIdString,
   paginationMeta,
@@ -237,6 +238,35 @@ router.patch("/seller-applications/:id/reject", ...adminOnly, async (req, res, n
     res.status(200).json({
       success: true,
       data: SellerApplication.serializeApplication(updated),
+    });
+  } catch (error) {
+    next(error);
+  }
+});
+
+// GET /api/admin/users — admin user list for seller management
+// (search by name/email, filter by role/sellerStatus, paginated)
+router.get("/admin/users", ...adminOnly, async (req, res, next) => {
+  try {
+    const filter = {};
+    const search = singleQueryString(req.query, "search", { max: 200 });
+    if (search) {
+      const regex = new RegExp(escapeRegExp(search), "i");
+      filter.$or = [{ name: regex }, { email: regex }];
+    }
+    const role = singleQueryString(req.query, "role", { max: 50 });
+    if (role) filter.role = parseEnum(role, "role", ["user", "seller", "admin"]);
+    const sellerStatus = singleQueryString(req.query, "sellerStatus", { max: 50 });
+    if (sellerStatus) {
+      filter.sellerStatus = parseEnum(sellerStatus, "sellerStatus", ["pending", "approved", "rejected"]);
+    }
+
+    const pagination = parsePagination(req.query);
+    const { docs, total } = await User.listUsers(filter, pagination);
+    res.status(200).json({
+      success: true,
+      data: docs.map(toPublicUser),
+      pagination: paginationMeta(total, pagination),
     });
   } catch (error) {
     next(error);

@@ -23,6 +23,7 @@ function serializeNotification(doc) {
     title: doc.title,
     message: doc.message,
     applicationId: doc.applicationId ? String(doc.applicationId) : null,
+    listingId: doc.listingId ? String(doc.listingId) : null,
     isRead: Boolean(doc.isRead),
     readAt: doc.readAt ?? null,
     createdAt: doc.createdAt ?? null,
@@ -30,7 +31,7 @@ function serializeNotification(doc) {
   };
 }
 
-async function createNotification({ userId, type, title, message, applicationId = null }) {
+async function createNotification({ userId, type, title, message, applicationId = null, listingId = null }) {
   const now = new Date();
   const result = await collection().insertOne({
     userId: toObjectIdOrString(userId),
@@ -38,6 +39,7 @@ async function createNotification({ userId, type, title, message, applicationId 
     title,
     message,
     applicationId: toObjectIdOrString(applicationId),
+    listingId: toObjectIdOrString(listingId),
     isRead: false,
     readAt: null,
     createdAt: now,

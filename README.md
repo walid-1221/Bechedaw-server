@@ -76,8 +76,8 @@ request body are always ignored — they are set by the server.
 | `DELETE /api/listings/:id` | owner | Delete own listing |
 | `GET /api/my-listings` (alias `/api/listings/my`) | signed-in | Own listings, all statuses |
 | `GET /api/admin/listings` (alias `/api/listings/admin`) | admin | All listings, all statuses |
-| `PATCH /api/listings/:id/approve` | admin | Set status `approved` |
-| `PATCH /api/listings/:id/reject` | admin | Set status `rejected` |
+| `PATCH /api/listings/:id/approve` | admin | Set status `approved`; **notifies the seller** (`listing_approved`) |
+| `PATCH /api/listings/:id/reject` | admin | Set status `rejected`; **notifies the seller** (`listing_rejected`) |
 | `PATCH /api/listings/:id/feature` | admin | Feature (approved only; body `{featured:false}` unfeatures) |
 | `PATCH /api/listings/:id/unfeature` | admin | Remove featured flag |
 | `DELETE /api/listings/:id/remove` | admin | Remove any listing |
@@ -115,6 +115,7 @@ rejectionReason, createdAt, updatedAt }`.
 | `PATCH /api/admin/sellers/:userId/approve` | admin | Approve a seller who registered as pending |
 | `PATCH /api/admin/sellers/:userId/reject` | admin | Reject a pending seller (returns them to buyer; optional `{reason}`) |
 | `PATCH /api/admin/users/:userId/promote-to-seller` | admin | Promote any user (except admins / existing approved sellers) directly to approved seller; resolves a pending application if one exists |
+| `GET /api/admin/users` | admin | User list for seller management (`search` name/email, `role`, `sellerStatus` filters, paginated) |
 | `GET /api/notifications/me` (alias `/api/notifications`) | logged-in | My notifications, newest first (+ `unreadCount`) |
 | `PATCH /api/notifications/:id/read` | logged-in (owner) | Mark one of my notifications read |
 
