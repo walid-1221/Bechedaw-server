@@ -1,6 +1,7 @@
-# Assignment 10 — Server
+# Bechedaw.com — Server (Assignment 10)
 
-Express + MongoDB (official native driver, no Mongoose) API with
+Express + MongoDB (official native driver, no Mongoose) API server for
+Bechedaw.com, with
 CORS, dotenv, a central error
 handler, and `GET /health`. Runs locally with `npm run dev` and on
 Vercel as a serverless function via `api/index.js` + `vercel.json`.

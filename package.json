@@ -1,5 +1,5 @@
 {
-  "name": "server",
+  "name": "bechedaw-server",
   "version": "0.1.0",
   "private": true,
   "description": "Express + MongoDB API server for Assignment 10",
