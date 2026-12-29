@@ -148,6 +148,14 @@ function __setMockSessionPaid(sessionId) {
   return mockSessionView(session);
 }
 
+function __setMockSessionExpired(sessionId) {
+  const session = mockSessions.get(sessionId);
+  if (!session) throw new Error(`No such mock session: ${sessionId}`);
+  session.payment_status = "unpaid";
+  session.status = "expired";
+  return mockSessionView(session);
+}
+
 function __getMockSession(sessionId) {
   const session = mockSessions.get(sessionId);
   return session ? mockSessionView(session) : null;
@@ -161,5 +169,6 @@ module.exports = {
   isMockEnabled,
   retrieveCheckoutSession,
   __getMockSession,
+  __setMockSessionExpired,
   __setMockSessionPaid,
 };
