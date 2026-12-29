@@ -4,7 +4,7 @@ const { httpError } = require("../utils/httpError");
 const { isObjectIdString } = require("../utils/validate");
 
 const LISTING_STATUSES = ["pending", "approved", "rejected"];
-const LISTING_CONDITIONS = ["new", "used", "refurbished"];
+const LISTING_CONDITIONS = ["new", "like-new", "used", "refurbished"];
 
 function collection() {
   const db = getDb();
