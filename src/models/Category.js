@@ -16,6 +16,7 @@ function serializeCategory(doc, listingCount) {
     name: doc.name,
     slug: doc.slug,
     description: doc.description || null,
+    image: doc.image || null,
     isActive: doc.isActive !== false,
     createdAt: doc.createdAt ?? null,
     updatedAt: doc.updatedAt ?? null,

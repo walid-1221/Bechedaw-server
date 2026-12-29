@@ -41,6 +41,7 @@ async function seedCategories(db) {
           slug: category.slug,
           description: category.description,
           image: category.image,
+          isActive: true,
           updatedAt: now,
         },
         $setOnInsert: { createdAt: now },

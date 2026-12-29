@@ -32,7 +32,12 @@ function parseCategoryBody(body, { partial }) {
   } else if (!partial) {
     data.image = null;
   }
-if (hasOwn(body, "isActive")) data.isActive = body.isActive === true;
+  if (hasOwn(body, "isActive")) {
+    if (typeof body.isActive !== "boolean") {
+      throw httpError(400, "isActive must be a boolean.");
+    }
+    data.isActive = body.isActive;
+  }
 
   return data;
 }
@@ -60,6 +65,7 @@ router.get("/categories", async (req, res, next) => {
 router.get("/categories/:id", async (req, res, next) => {
   try {
     const category = await resolveCategoryOr404(req.params.id);
+    if (category.isActive === false) throw httpError(404, "Category not found.");
     const listingCount = await Listing.collection().countDocuments({
       categoryId: category._id,
       status: "approved",
