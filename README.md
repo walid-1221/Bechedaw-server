@@ -164,6 +164,51 @@ returns 503 before writing anything. For local automated tests only,
 `STRIPE_MOCK=true` (non-production) enables fake in-memory checkout
 sessions instead of real Stripe calls.
 
+## Reviews
+
+Reviews (`reviews` collection) are written only by the buyer of a
+**delivered** order, **once per order** (unique index on `orderId`):
+`{ listingId, orderId, buyerId, buyerName, sellerId, rating (1–5 integer),
+comment, timestamps }`.
+
+| Endpoint | Access | Description |
+| --- | --- | --- |
+| `POST /api/reviews` | buyer of the order | Create (`{orderId, rating, comment}`); 403 non-buyer, 409 if not delivered or already reviewed |
+| `GET /api/reviews?listingId=` / `?sellerId=` | public | Reviews for a listing/seller (latest first, paginated) |
+| `GET /api/reviews` | public | Latest reviews overall (home testimonials) |
+| `GET /api/reviews/seller/:sellerId` | public | `{averageRating, count, reviews}` for a seller |
+| `GET /api/reviews/me` | logged-in | My reviews |
+| `DELETE /api/reviews/:id` | admin | Remove a review (seller averages update automatically) |
+
+Listing details (`GET /api/listings/:id`) also include
+`sellerRating: {averageRating, count}` aggregated over the seller's reviews.
+
+## Wishlist
+
+The wishlist is the `wishlist` array (listing id strings) on the
+`users` document. `GET /api/wishlist/me` returns
+`{count, listingIds, listings}` (existing listings in saved order);
+`POST /api/wishlist` saves (idempotent; approved, unsold listings
+only), `POST /api/wishlist/toggle` toggles, and
+`DELETE /api/wishlist/:listingId` removes (idempotent).
+
+## Admin users &amp; sellers
+
+| Endpoint | Access | Description |
+| --- | --- | --- |
+| `GET /api/admin/users` | admin | List users (`search` name/email, `role`, `sellerStatus`, paginated) |
+| `GET /api/admin/users/:userId` | admin | User details + activity stats + recent buyer/seller orders |
+| `PATCH /api/admin/users/:userId/ban` | admin | Ban (optional `reason`; banned users are blocked by the auth middleware). Banning yourself → 409 |
+| `PATCH /api/admin/users/:userId/unban` | admin | Lift a ban |
+| `PATCH /api/admin/sellers/:userId/suspend` | admin | Suspend a seller (optional `reason`); suspended sellers are blocked from creating/editing listings |
+| `PATCH /api/admin/sellers/:userId/unsuspend` | admin | Reinstate a suspended seller |
+| `GET /api/admin/sellers/:userId/listings` | admin | A seller's listings (optional `status` filter) |
+| `GET /api/admin/sellers/:userId/sales` | admin | A seller's orders (optional `status` filter) |
+
+Promote/approve/reject seller endpoints are documented under
+"Seller applications &amp; seller management" above. Ban/suspend
+decisions create notifications for the affected user.
+
 ## Seed the 6 starter categories
 
 With `MONGODB_URI` set in `server/.env` (see `.env.example`), from the
