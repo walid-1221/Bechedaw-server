@@ -294,6 +294,9 @@ async function updateListing(req, res, next) {
   try {
     const listing = await loadListingOr404(req.params.id);
     assertOwner(listing, req.user);
+    if (req.user.sellerSuspended) {
+      throw httpError(403, "Suspended sellers cannot edit listings.");
+    }
 
     const data = parseListingBody(req.body ?? {}, { partial: true });
     if (Object.keys(data).length === 0) {

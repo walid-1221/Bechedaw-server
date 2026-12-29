@@ -59,6 +59,9 @@ function toPublicUser(user) {
     role: user.role || "user",
     // Buyers have no sellerStatus (null); sellers are pending/approved/rejected.
     sellerStatus: user.sellerStatus || null,
+    sellerSuspended: Boolean(user.sellerSuspended),
+    sellerSuspendedReason: user.sellerSuspendedReason || null,
+    sellerSuspendedAt: user.sellerSuspendedAt ?? null,
     isBanned,
     banReason: isBanned ? user.banReason || null : null,
     banExpires: isBanned && user.banExpires ? user.banExpires : null,

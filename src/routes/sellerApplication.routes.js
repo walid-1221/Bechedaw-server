@@ -14,6 +14,8 @@ const {
   singleQueryString,
 } = require("../utils/validate");
 const SellerApplication = require("../models/SellerApplication");
+const Order = require("../models/Order");
+const Listing = require("../models/Listing");
 const { User, toObjectIdOrString, toPublicUser } = require("../models/User");
 const { createNotification } = require("../models/Notification");
 const { isDuplicateKeyError } = require("../models/indexes");
@@ -266,6 +268,203 @@ router.get("/admin/users", ...adminOnly, async (req, res, next) => {
     res.status(200).json({
       success: true,
       data: docs.map(toPublicUser),
+      pagination: paginationMeta(total, pagination),
+    });
+  } catch (error) {
+    next(error);
+  }
+});
+
+// GET /api/admin/users/:userId — user details with activity stats + recent orders
+router.get("/admin/users/:userId", ...adminOnly, async (req, res, next) => {
+  try {
+    const userId = parseTargetUserId(req.params.userId);
+    const targetUser = await loadTargetUserOr404(userId);
+    const objectId = toObjectIdOrString(userId);
+
+    const [buyerOrders, salesOrders, listingsCount, applicationsCount, recentBuyer, recentSeller] =
+      await Promise.all([
+        Order.collection().countDocuments({ buyerId: objectId }),
+        Order.collection().countDocuments({ sellerId: objectId }),
+        Listing.collection().countDocuments({ sellerId: objectId }),
+        SellerApplication.collection().countDocuments({ userId: objectId }),
+        Order.listOrders({ buyerId: objectId }, { skip: 0, limit: 5 }),
+        Order.listOrders({ sellerId: objectId }, { skip: 0, limit: 5 }),
+      ]);
+
+    res.status(200).json({
+      success: true,
+      data: {
+        user: toPublicUser(targetUser),
+        stats: {
+          buyerOrders,
+          salesOrders,
+          listings: listingsCount,
+          applications: applicationsCount,
+        },
+        recentBuyerOrders: recentBuyer.docs.map(Order.serializeOrder),
+        recentSellerOrders: recentSeller.docs.map(Order.serializeOrder),
+      },
+    });
+  } catch (error) {
+    next(error);
+  }
+});
+
+// PATCH /api/admin/users/:userId/ban — ban a user (optional {reason})
+router.patch("/admin/users/:userId/ban", ...adminOnly, async (req, res, next) => {
+  try {
+    const userId = parseTargetUserId(req.params.userId);
+    const targetUser = await loadTargetUserOr404(userId);
+    if (String(targetUser._id) === req.user.id) {
+      throw httpError(409, "You cannot ban your own account.");
+    }
+    const reason = parseReason(req.body);
+    const updated = await User.updateById(userId, {
+      isBanned: true,
+      banReason: reason,
+      banExpires: null,
+    });
+    await createNotification({
+      userId: targetUser._id,
+      type: "account_banned",
+      title: "Your account was banned",
+      message:
+        "Your Bechedaw.com account has been banned by an admin." +
+        (reason ? ` Reason: ${reason}` : ""),
+    }).catch(() => {});
+    res.status(200).json({ success: true, data: toPublicUser(updated) });
+  } catch (error) {
+    next(error);
+  }
+});
+
+// PATCH /api/admin/users/:userId/unban — lift a ban
+router.patch("/admin/users/:userId/unban", ...adminOnly, async (req, res, next) => {
+  try {
+    const userId = parseTargetUserId(req.params.userId);
+    const targetUser = await loadTargetUserOr404(userId);
+    const updated = await User.updateById(userId, {
+      isBanned: false,
+      banReason: null,
+      banExpires: null,
+    });
+    await createNotification({
+      userId: targetUser._id,
+      type: "account_unbanned",
+      title: "Your account ban was lifted",
+      message: "Your Bechedaw.com account is active again. Welcome back!",
+    }).catch(() => {});
+    res.status(200).json({ success: true, data: toPublicUser(updated) });
+  } catch (error) {
+    next(error);
+  }
+});
+
+// PATCH /api/admin/sellers/:userId/suspend — suspend a seller (optional {reason})
+router.patch("/admin/sellers/:userId/suspend", ...adminOnly, async (req, res, next) => {
+  try {
+    const userId = parseTargetUserId(req.params.userId);
+    const targetUser = await loadTargetUserOr404(userId);
+    if (targetUser.role !== "seller") {
+      throw httpError(409, "This user is not a seller.");
+    }
+    if (targetUser.sellerSuspended) {
+      throw httpError(409, "This seller is already suspended.");
+    }
+    const reason = parseReason(req.body);
+    const updated = await User.updateById(userId, {
+      sellerSuspended: true,
+      sellerSuspendedReason: reason,
+      sellerSuspendedAt: new Date(),
+    });
+    await createNotification({
+      userId: targetUser._id,
+      type: "seller_suspended",
+      title: "Your seller account was suspended",
+      message:
+        "Your seller account has been suspended. You cannot create or edit listings while suspended." +
+        (reason ? ` Reason: ${reason}` : ""),
+    }).catch(() => {});
+    res.status(200).json({ success: true, data: toPublicUser(updated) });
+  } catch (error) {
+    next(error);
+  }
+});
+
+// PATCH /api/admin/sellers/:userId/unsuspend — lift a seller suspension
+router.patch("/admin/sellers/:userId/unsuspend", ...adminOnly, async (req, res, next) => {
+  try {
+    const userId = parseTargetUserId(req.params.userId);
+    const targetUser = await loadTargetUserOr404(userId);
+    if (targetUser.role !== "seller") {
+      throw httpError(409, "This user is not a seller.");
+    }
+    if (!targetUser.sellerSuspended) {
+      throw httpError(409, "This seller is not suspended.");
+    }
+    const updated = await User.updateById(userId, {
+      sellerSuspended: false,
+      sellerSuspendedReason: null,
+      sellerSuspendedAt: null,
+    });
+    await createNotification({
+      userId: targetUser._id,
+      type: "seller_unsuspended",
+      title: "Your seller account was reinstated",
+      message: "Your seller suspension has been lifted. You can create listings again.",
+    }).catch(() => {});
+    res.status(200).json({ success: true, data: toPublicUser(updated) });
+  } catch (error) {
+    next(error);
+  }
+});
+
+async function loadSellerOr409(userId) {
+  const targetUser = await loadTargetUserOr404(userId);
+  if (targetUser.role !== "seller") {
+    throw httpError(409, "This user is not a seller.");
+  }
+  return targetUser;
+}
+
+// GET /api/admin/sellers/:userId/listings — a seller's listings (all statuses)
+router.get("/admin/sellers/:userId/listings", ...adminOnly, async (req, res, next) => {
+  try {
+    const userId = parseTargetUserId(req.params.userId);
+    await loadSellerOr409(userId);
+
+    const filter = { sellerId: toObjectIdOrString(userId) };
+    const status = singleQueryString(req.query, "status", { max: 50 });
+    if (status) filter.status = parseEnum(status, "status", Listing.LISTING_STATUSES);
+
+    const pagination = parsePagination(req.query);
+    const { docs, total } = await Listing.listListings(filter, { createdAt: -1 }, pagination);
+    res.status(200).json({
+      success: true,
+      data: docs.map(Listing.serializeListing),
+      pagination: paginationMeta(total, pagination),
+    });
+  } catch (error) {
+    next(error);
+  }
+});
+
+// GET /api/admin/sellers/:userId/sales — a seller's orders (all statuses)
+router.get("/admin/sellers/:userId/sales", ...adminOnly, async (req, res, next) => {
+  try {
+    const userId = parseTargetUserId(req.params.userId);
+    await loadSellerOr409(userId);
+
+    const filter = { sellerId: toObjectIdOrString(userId) };
+    const status = singleQueryString(req.query, "status", { max: 50 });
+    if (status) filter.status = parseEnum(status, "status", Order.ORDER_STATUSES);
+
+    const pagination = parsePagination(req.query);
+    const { docs, total } = await Order.listOrders(filter, pagination);
+    res.status(200).json({
+      success: true,
+      data: docs.map(Order.serializeOrder),
       pagination: paginationMeta(total, pagination),
     });
   } catch (error) {

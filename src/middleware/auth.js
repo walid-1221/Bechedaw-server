@@ -125,6 +125,9 @@ function requireApprovedSeller(req, res, next) {
   if (req.user.role !== "seller") {
     return next(httpError(403, "Forbidden: seller role required."));
   }
+  if (req.user.sellerSuspended) {
+    return next(httpError(403, "Forbidden: seller account is suspended."));
+  }
   if (req.user.sellerStatus !== "approved") {
     return next(
       httpError(
