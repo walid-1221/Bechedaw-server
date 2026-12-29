@@ -209,6 +209,21 @@ Promote/approve/reject seller endpoints are documented under
 "Seller applications &amp; seller management" above. Ban/suspend
 decisions create notifications for the affected user.
 
+## Dashboard analytics
+
+`src/routes/analytics.routes.js` computes every dashboard statistic
+with MongoDB aggregation pipelines (`$match`, `$group`, `$project`,
+`$lookup`, `$sort`) — the client only displays the results. Revenue
+counts **paid, not-refunded orders only** (statuses `confirmed`,
+`shipped`, `delivered`), grouped by `paidAt` month. Trend series cover
+the last 6 months and are zero-filled server-side.
+
+| Endpoint | Access | Returns |
+| --- | --- | --- |
+| `GET /api/analytics/admin` | admin | `{users:{total,sellersPending,sellersApproved}, listings:{active,pending,sold,total}, orders:{total}, revenue:{total}, categoriesTotal, monthlyRevenue[], listingTrend[], orderTrend[], popularCategories[] (top 6 by listing count), pendingSellerApplications, approvalTrend[]}` |
+| `GET /api/analytics/seller` | seller (scoped to token user) | `{listings:{active,pending,sold,total}, ordersReceived, revenue:{total}, pendingShipments, monthlyRevenue[], recentOrders[]}` |
+| `GET /api/analytics/buyer` | logged-in (scoped to token user) | `{totalOrders, amountSpent, wishlistCount, recentOrders[], recentReviews[]}` |
+
 ## Seed the 6 starter categories
 
 With `MONGODB_URI` set in `server/.env` (see `.env.example`), from the
