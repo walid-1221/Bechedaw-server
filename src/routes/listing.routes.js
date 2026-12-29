@@ -237,7 +237,7 @@ router.post("/listings", verifyAuth, requireApprovedSeller, async (req, res, nex
       // Taken from the verified token's user, never from the request body.
       sellerId: new ObjectId(req.user.id),
       status: "pending",
-      featured: false,
+      isFeatured: false,
       views: 0,
       sold: false,
       soldAt: null,
@@ -253,7 +253,9 @@ router.post("/listings", verifyAuth, requireApprovedSeller, async (req, res, nex
 // GET /api/listings — public: approved and not sold, search/filter/sort/pagination
 router.get("/listings", async (req, res, next) => {
   try {
-    await runList(req, res, { baseFilter: { status: "approved", sold: { $ne: true } } });
+    const baseFilter = { status: "approved", sold: { $ne: true } };
+if (req.query.featured === "true") baseFilter.isFeatured = true;
+await runList(req, res, { baseFilter });
   } catch (error) {
     next(error);
   }

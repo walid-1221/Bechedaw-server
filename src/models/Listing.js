@@ -25,7 +25,7 @@ function serializeListing(doc) {
     images: Array.isArray(doc.images) ? doc.images : [],
     sellerId: doc.sellerId ? String(doc.sellerId) : null,
     status: doc.status,
-    featured: Boolean(doc.featured),
+    isFeatured: Boolean(doc.isFeatured),
     sold: Boolean(doc.sold),
     soldAt: doc.soldAt ?? null,
     soldOrderId: doc.soldOrderId ? String(doc.soldOrderId) : null,
@@ -63,7 +63,7 @@ async function updateStatus(id, status) {
 }
 
 async function setFeatured(id, featured) {
-  return updateById(id, { featured });
+return updateById(id, { isFeatured: featured });
 }
 
 /**
