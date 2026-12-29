@@ -20,6 +20,17 @@ const config = {
   clientOrigins,
   authBaseUrl,
   jwksUrl: process.env.AUTH_JWKS_URL || (authBaseUrl ? `${authBaseUrl}/api/auth/jwks` : ""),
+  // Stripe Checkout (test mode keys look like sk_test_...).
+  stripeSecretKey: process.env.STRIPE_SECRET_KEY || "",
+  // Public base URL of this API, used to build Stripe success/cancel
+  // callback URLs. Defaults to the local dev server.
+  serverUrl: (process.env.SERVER_URL || `http://localhost:${Number(process.env.PORT) || 5000}`).replace(
+    /\/$/,
+    ""
+  ),
+  // Test-only fake Stripe sessions (never in production).
+  stripeMock:
+    process.env.STRIPE_MOCK === "true" && process.env.NODE_ENV !== "production",
 };
 
 module.exports = config;

@@ -238,6 +238,9 @@ router.post("/listings", verifyAuth, requireApprovedSeller, async (req, res, nex
       status: "pending",
       featured: false,
       views: 0,
+      sold: false,
+      soldAt: null,
+      soldOrderId: null,
     });
 
     res.status(201).json({ success: true, data: Listing.serializeListing(listing) });
@@ -246,10 +249,10 @@ router.post("/listings", verifyAuth, requireApprovedSeller, async (req, res, nex
   }
 });
 
-// GET /api/listings — public: approved only, search/filter/sort/pagination
+// GET /api/listings — public: approved and not sold, search/filter/sort/pagination
 router.get("/listings", async (req, res, next) => {
   try {
-    await runList(req, res, { baseFilter: { status: "approved" } });
+    await runList(req, res, { baseFilter: { status: "approved", sold: { $ne: true } } });
   } catch (error) {
     next(error);
   }
@@ -266,9 +269,12 @@ router.get("/listings/:id", optionalAuth, async (req, res, next) => {
     if (listing.status !== "approved" && !isOwner && !isAdmin) {
       throw httpError(404, "Listing not found.");
     }
+    if (listing.sold && !isOwner && !isAdmin) {
+      throw httpError(404, "Listing not found.");
+    }
 
     let result = listing;
-    if (listing.status === "approved" && !isOwner) {
+    if (listing.status === "approved" && !listing.sold && !isOwner) {
       result = (await Listing.incrementViews(String(listing._id))) || listing;
     }
 

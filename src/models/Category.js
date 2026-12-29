@@ -95,6 +95,7 @@ async function listWithCounts() {
                   $and: [
                     { $eq: ["$categoryId", "$$categoryId"] },
                     { $eq: ["$status", "approved"] },
+                    { $ne: ["$sold", true] },
                   ],
                 },
               },

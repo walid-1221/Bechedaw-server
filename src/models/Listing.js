@@ -26,6 +26,9 @@ function serializeListing(doc) {
     sellerId: doc.sellerId ? String(doc.sellerId) : null,
     status: doc.status,
     featured: Boolean(doc.featured),
+    sold: Boolean(doc.sold),
+    soldAt: doc.soldAt ?? null,
+    soldOrderId: doc.soldOrderId ? String(doc.soldOrderId) : null,
     views: typeof doc.views === "number" ? doc.views : 0,
     createdAt: doc.createdAt ?? null,
     updatedAt: doc.updatedAt ?? null,
@@ -63,6 +66,34 @@ async function setFeatured(id, featured) {
   return updateById(id, { featured });
 }
 
+/**
+ * Atomically claim a listing as sold for one order.
+ * Returns true only for the caller that wins the claim; documents
+ * created before `sold` existed (undefined) count as unsold.
+ */
+async function claimAsSold(id, orderId) {
+  const result = await collection().updateOne(
+    { _id: new ObjectId(id), sold: { $ne: true } },
+    {
+      $set: {
+        sold: true,
+        soldAt: new Date(),
+        soldOrderId: new ObjectId(orderId),
+        updatedAt: new Date(),
+      },
+    }
+  );
+  return result.modifiedCount === 1;
+}
+
+/** Clear the sold flag (e.g. after an admin refund of that order). */
+async function clearSold(id, orderId) {
+  await collection().updateOne(
+    { _id: new ObjectId(id), soldOrderId: new ObjectId(orderId) },
+    { $set: { sold: false, soldAt: null, soldOrderId: null, updatedAt: new Date() } }
+  );
+}
+
 /** Atomically increment the view counter and return the fresh document. */
 async function incrementViews(id) {
   await collection().updateOne({ _id: new ObjectId(id) }, { $inc: { views: 1 } });
@@ -93,6 +124,8 @@ async function listListings(filter, sort, { skip, limit }) {
 module.exports = {
   LISTING_CONDITIONS,
   LISTING_STATUSES,
+  claimAsSold,
+  clearSold,
   collection,
   countByCategory,
   create,
