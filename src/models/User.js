@@ -1,5 +1,6 @@
 const { ObjectId } = require("mongodb");
 const { getDb } = require("../config/db");
+const { httpError } = require("../utils/httpError");
 
 // Better Auth owns the "users" collection in the same MongoDB database
 // (via its MongoDB adapter in client/src/lib/auth.js, with
@@ -101,8 +102,14 @@ async function listUsers(filter, { skip, limit }) {
   return { docs, total };
 }
 
+function collection() {
+  const db = getDb();
+  if (!db) throw httpError(503, "Database is not connected.");
+  return db.collection("users");
+}
+
 // Kept as a `User` object with the same call shape the middleware used
 // before the native-driver migration.
 const User = { findByAuthId, findById, listUsers, updateById };
 
-module.exports = { User, findByAuthId, findById, isBannedUser, listUsers, toObjectIdOrString, toPublicUser, updateById };
+module.exports = { User, collection, findByAuthId, findById, isBannedUser, listUsers, toObjectIdOrString, toPublicUser, updateById };
