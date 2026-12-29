@@ -295,11 +295,11 @@ async function createCheckout(req, res, next) {
     if (String(listing.sellerId) === req.user.id) {
       throw httpError(403, "You cannot buy your own listing.");
     }
+    if (listing.sold || listing.status === "sold") {
+      throw httpError(409, "This listing has already been sold.");
+    }
     if (listing.status !== "approved") {
       throw httpError(403, "This listing is not available for purchase.");
-    }
-    if (listing.sold) {
-      throw httpError(409, "This listing has already been sold.");
     }
     if (await Order.findPendingByListing(String(listing._id))) {
       throw httpError(409, "A checkout for this listing is already in progress.");
