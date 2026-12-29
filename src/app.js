@@ -11,6 +11,7 @@ const orderRoutes = require("./routes/order.routes");
 const reviewRoutes = require("./routes/review.routes");
 const wishlistRoutes = require("./routes/wishlist.routes");
 const analyticsRoutes = require("./routes/analytics.routes");
+const aiRoutes = require("./routes/ai.routes");
 const notificationRoutes = require("./routes/notification.routes");
 const { ensureIndexes } = require("./models/indexes");
 const { notFound, errorHandler } = require("./middleware/errorHandler");
@@ -87,6 +88,9 @@ app.use("/api", wishlistRoutes);
 
 // Dashboard analytics (aggregation pipelines, role-scoped)
 app.use("/api", analyticsRoutes);
+
+// Bechedaw Assistant (Gemini)
+app.use("/api", aiRoutes);
 
 // Central error handling (404s first, then the error handler itself).
 app.use(notFound);

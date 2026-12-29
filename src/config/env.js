@@ -31,6 +31,11 @@ const config = {
   // Test-only fake Stripe sessions (never in production).
   stripeMock:
     process.env.STRIPE_MOCK === "true" && process.env.NODE_ENV !== "production",
+  // Bechedaw Assistant (Google Gemini). Use a test/development API key.
+  geminiApiKey: process.env.GEMINI_API_KEY || "",
+  geminiModel: process.env.GEMINI_MODEL || "gemini-2.5-flash",
+  geminiMock:
+    process.env.GEMINI_MOCK === "true" && process.env.NODE_ENV !== "production",
 };
 
 module.exports = config;
