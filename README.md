@@ -43,6 +43,7 @@ itself responds.
 - `GET /api/me` — current user (requires `Authorization: Bearer <jwt>`)
 - Categories and listings — see below
 - Seller applications, admin seller management, notifications — see below
+- Orders & Stripe Checkout payments — see below
 
 ## Categories
 
@@ -128,6 +129,40 @@ updates the user record, and creates a `notifications` document
 `seller_approved`, `seller_rejected`, or `promoted_to_seller`).
 Reviewing an already-reviewed application or acting on a user who is
 not a pending seller returns 409.
+
+## Orders &amp; Stripe Checkout (BDT, test mode)
+
+Orders (`orders` collection) snapshot the listing title/image, buyer,
+seller, amount and shipping address at purchase time; every order has
+a matching `payments` document with a unique `transactionId`
+(`txn_…`), Stripe session/payment-intent ids, and its own status.
+
+| Endpoint | Access | Description |
+| --- | --- | --- |
+| `POST /api/orders/checkout` (alias `POST /api/orders`) | logged-in | Create pending order + payment (amount read from the listing in DB; body amount ignored) and a Stripe Checkout session; returns `{ order, payment, url, sessionId, transactionId }`. Blocks own listings (403), unapproved (403), sold (409) and duplicate pending checkouts (409) |
+| `GET /api/orders/checkout/success?session_id=…&orderId=…` | browser (Stripe redirect) | Retrieves the session from Stripe, verifies `payment_status=paid`, amount and currency, then marks payment `paid`, order `confirmed`, listing `sold`, and notifies the buyer. **Idempotent** — repeating it changes nothing and sends no second notification |
+| `GET /api/orders/checkout/cancel?session_id=…&orderId=…` | browser (Stripe redirect) | Cancels the pending order/payment and redirects back with `?payment=cancelled`. Expired/unpaid sessions redirect with `?payment=failed` |
+| `GET /api/orders/me` | buyer | My orders (optional `status` filter, paginated) |
+| `GET /api/orders/sales` | seller | Sales of my listings (optional `status` filter) |
+| `GET /api/orders/:id` | buyer / seller / admin | Order + payment receipt data |
+| `PATCH /api/orders/:id/ship` | seller (owner) | `confirmed → shipped` |
+| `PATCH /api/orders/:id/deliver` | buyer (owner) | `shipped → delivered` |
+| `PATCH /api/orders/:id/cancel` | buyer (owner) | Cancel a still-pending order |
+| `GET /api/admin/orders` | admin | All orders (`search` title/transaction, `status`, `buyerId`, `sellerId` filters) |
+| `PATCH /api/admin/orders/:id/refund` | admin | Refund a paid order via Stripe; order/payment become `refunded` and the listing is unsold again (second refund → 409) |
+| `GET /api/admin/transactions` | admin | All payments (`search` transaction/session/payment-intent, `status` filter) |
+
+Creating an order notifies the seller (`order_created`); a successful
+payment notifies the buyer (`payment_successful`); refunds notify both
+parties. Ownership is checked on every order action.
+
+Configuration: set `STRIPE_SECRET_KEY` to a **test-mode** key
+(`sk_test_…`) and `SERVER_URL` to this API's public base URL (used for
+the Stripe success/cancel callback URLs), in `server/.env` / Vercel
+env vars — see `.env.example`. Without a key, checkout creation
+returns 503 before writing anything. For local automated tests only,
+`STRIPE_MOCK=true` (non-production) enables fake in-memory checkout
+sessions instead of real Stripe calls.
 
 ## Seed the 6 starter categories
 
