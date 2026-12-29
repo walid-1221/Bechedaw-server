@@ -367,6 +367,9 @@ router.patch(
   async (req, res, next) => {
     try {
       const listing = await loadAdminListing(req);
+      if (listing.status === "sold") {
+        throw httpError(409, "Sold listings cannot be approved or rejected.");
+      }
       const updated = await Listing.updateStatus(String(listing._id), "approved");
       await notifySellerOfListingDecision(listing, "approved");
       res.status(200).json({ success: true, data: Listing.serializeListing(updated) });
@@ -383,6 +386,9 @@ router.patch(
   async (req, res, next) => {
     try {
       const listing = await loadAdminListing(req);
+      if (listing.status === "sold") {
+        throw httpError(409, "Sold listings cannot be approved or rejected.");
+      }
       const updated = await Listing.updateStatus(String(listing._id), "rejected");
       await notifySellerOfListingDecision(listing, "rejected");
       res.status(200).json({ success: true, data: Listing.serializeListing(updated) });

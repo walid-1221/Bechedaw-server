@@ -3,7 +3,7 @@ const { getDb } = require("../config/db");
 const { httpError } = require("../utils/httpError");
 const { isObjectIdString } = require("../utils/validate");
 
-const LISTING_STATUSES = ["pending", "approved", "rejected"];
+const LISTING_STATUSES = ["pending", "approved", "rejected", "sold"];
 const LISTING_CONDITIONS = ["new", "like-new", "used", "refurbished"];
 
 function collection() {
@@ -73,9 +73,10 @@ return updateById(id, { isFeatured: featured });
  */
 async function claimAsSold(id, orderId) {
   const result = await collection().updateOne(
-    { _id: new ObjectId(id), sold: { $ne: true } },
+    { _id: new ObjectId(id), status: "approved", sold: { $ne: true } },
     {
       $set: {
+        status: "sold",
         sold: true,
         soldAt: new Date(),
         soldOrderId: new ObjectId(orderId),
@@ -86,11 +87,19 @@ async function claimAsSold(id, orderId) {
   return result.modifiedCount === 1;
 }
 
-/** Clear the sold flag (e.g. after an admin refund of that order). */
+/** Clear the sold claim and restore `approved` (e.g. after an admin refund). */
 async function clearSold(id, orderId) {
   await collection().updateOne(
     { _id: new ObjectId(id), soldOrderId: new ObjectId(orderId) },
-    { $set: { sold: false, soldAt: null, soldOrderId: null, updatedAt: new Date() } }
+    {
+      $set: {
+        status: "approved",
+        sold: false,
+        soldAt: null,
+        soldOrderId: null,
+        updatedAt: new Date(),
+      },
+    }
   );
 }
 
