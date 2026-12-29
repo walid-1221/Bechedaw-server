@@ -37,6 +37,11 @@ async function ensureIndexes() {
         ["payments", { orderId: 1 }, { unique: true }],
         ["payments", { stripeSessionId: 1 }, { unique: true, sparse: true }],
         ["payments", { status: 1, createdAt: -1 }, {}],
+        // One review per order, enforced by MongoDB too.
+        ["reviews", { orderId: 1 }, { unique: true }],
+        ["reviews", { sellerId: 1, createdAt: -1 }, {}],
+        ["reviews", { listingId: 1, createdAt: -1 }, {}],
+        ["reviews", { buyerId: 1, createdAt: -1 }, {}],
       ];
       for (const [name, keys, options] of specs) {
         try {

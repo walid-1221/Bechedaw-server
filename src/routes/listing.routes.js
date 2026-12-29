@@ -23,6 +23,7 @@ const {
 } = require("../utils/validate");
 const Category = require("../models/Category");
 const Listing = require("../models/Listing");
+const Review = require("../models/Review");
 const { createNotification } = require("../models/Notification");
 
 const router = express.Router();
@@ -278,7 +279,11 @@ router.get("/listings/:id", optionalAuth, async (req, res, next) => {
       result = (await Listing.incrementViews(String(listing._id))) || listing;
     }
 
-    res.status(200).json({ success: true, data: Listing.serializeListing(result) });
+    const sellerRating = await Review.getSellerRating(String(result.sellerId));
+    res.status(200).json({
+      success: true,
+      data: { ...Listing.serializeListing(result), sellerRating },
+    });
   } catch (error) {
     next(error);
   }
