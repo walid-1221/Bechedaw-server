@@ -2,7 +2,10 @@ const { MongoClient } = require("mongodb");
 const config = require("./env");
 
 // Official MongoDB Node.js driver (no Mongoose).
-let cachedClient = null;
+// Singleton client pattern: one MongoClient is created from
+// MONGODB_URI (server/.env — never hardcode credentials in source)
+// and reused across requests / warm serverless invocations.
+let client = null;
 let cachedDb = null;
 let connectionPromise = null;
 let dbStatus = "disconnected";
@@ -15,61 +18,72 @@ function getDb() {
   return cachedDb;
 }
 
+function getClient() {
+  if (!client) {
+    client = new MongoClient(config.mongoUri, {
+      serverSelectionTimeoutMS: 5000,
+    });
+  }
+  return client;
+}
+
 /**
- * Connect to MongoDB once and reuse the client/Db.
- * Safe to call on every request: on Vercel (serverless) the cached
- * promise/connection is reused across warm invocations, and a failed
- * attempt is cleared so the next request retries instead of staying broken.
- * Returns true if connected, false otherwise (never throws), so that
+ * Connect to MongoDB once and reuse the client.
+ * Safe to call on every request: subsequent calls return the same
+ * client, and a failed attempt is cleared so the next call retries
+ * instead of staying broken. Returns the MongoClient, or null when
+ * MONGODB_URI is unset / the connection fails (never throws), so that
  * GET /health can still respond and report the database status.
  */
-async function connectDB() {
+async function connectToMongoDB() {
   if (!config.mongoUri) {
     console.warn(
       "MONGODB_URI is not set. Server will run without a database connection."
     );
-    return false;
+    return null;
   }
 
   if (cachedDb) {
-    return true;
+    return client;
   }
 
   if (!connectionPromise) {
     dbStatus = "connecting";
-    const client = new MongoClient(config.mongoUri, {
-      serverSelectionTimeoutMS: 5000,
-    });
-
-    connectionPromise = client
+    connectionPromise = getClient()
       .connect()
       .then(() => {
-        cachedClient = client;
-        cachedDb = client.db();
+        cachedDb = getClient().db();
         dbStatus = "connected";
-        console.log("MongoDB connected");
-        return true;
+        console.log("You successfully connected to MongoDB!");
+        return client;
       })
       .catch(async (error) => {
         console.error("MongoDB connection failed:", error.message);
         dbStatus = "disconnected";
         connectionPromise = null;
         await client.close().catch(() => {});
-        return false;
+        client = null;
+        cachedDb = null;
+        return null;
       });
   }
 
   return connectionPromise;
 }
 
+/** Boolean wrapper kept for existing callers (app middleware, seed). */
+async function connectDB() {
+  return Boolean(await connectToMongoDB());
+}
+
 async function closeDB() {
   connectionPromise = null;
-  if (cachedClient) {
-    await cachedClient.close().catch(() => {});
+  if (client) {
+    await client.close().catch(() => {});
   }
-  cachedClient = null;
+  client = null;
   cachedDb = null;
   dbStatus = "disconnected";
 }
 
-module.exports = { connectDB, closeDB, getDb, getDbStatus };
+module.exports = { connectDB, connectToMongoDB, closeDB, getDb, getDbStatus };
