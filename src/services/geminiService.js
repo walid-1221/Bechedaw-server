@@ -111,7 +111,9 @@ async function generateAssistantReply({ message, history = [], listings = [] }) 
 
   const data = await response.json().catch(() => null);
   if (!response.ok) {
-    console.error(`Gemini request failed with status ${response.status}`);
+    console.error(
+      `Gemini request failed with status ${response.status}: ${data?.error?.message || "unknown error"}`
+    );
     throw httpError(502, "AI assistant is temporarily unavailable. Please try again.");
   }
 
