@@ -84,6 +84,11 @@ async function createCheckoutSession({ order, payment, listing, successUrl, canc
 
   const session = await getStripe().checkout.sessions.create({
     mode: "payment",
+    // Explicit card type: accounts with automatic payment methods can
+    // otherwise fail with "No valid payment method types" for BDT.
+    // (Stripe removed `payment_method_types` in favour of
+    // `allowed_payment_method_types` — see the 2026-09-30 changelog.)
+    allowed_payment_method_types: ["card"],
     success_url: successUrl,
     cancel_url: cancelUrl,
     line_items: [

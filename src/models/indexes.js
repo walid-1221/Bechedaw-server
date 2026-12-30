@@ -35,7 +35,14 @@ async function ensureIndexes() {
         ["orders", { status: 1, createdAt: -1 }, {}],
         ["payments", { transactionId: 1 }, { unique: true }],
         ["payments", { orderId: 1 }, { unique: true }],
-        ["payments", { stripeSessionId: 1 }, { unique: true, sparse: true }],
+        // Partial (string-only), NOT sparse: sparse still indexes explicit
+        // nulls, so a failed checkout's payment (stripeSessionId: null)
+        // would block every later payment insert with a duplicate key.
+        [
+          "payments",
+          { stripeSessionId: 1 },
+          { unique: true, partialFilterExpression: { stripeSessionId: { $type: "string" } } },
+        ],
         ["payments", { status: 1, createdAt: -1 }, {}],
         // One review per order, enforced by MongoDB too.
         ["reviews", { orderId: 1 }, { unique: true }],
