@@ -6,6 +6,37 @@ CORS, dotenv, a central error
 handler, and `GET /health`. Runs locally with `npm run dev` and on
 Vercel as a serverless function via `api/index.js` + `vercel.json`.
 
+## npm packages
+
+Explicit dependency list (mirrors `package.json` — install with
+`npm install`):
+
+| Package | Purpose |
+| --- | --- |
+| `express` | HTTP API framework (routes, central error handler) |
+| `mongodb` | Official native MongoDB driver (no Mongoose) — models, aggregation pipelines |
+| `cors` | CORS for the allowed client origins (`CLIENT_URL`) |
+| `dotenv` | Loads `server/.env` |
+| `jose` | Verifies Better Auth JWTs against the client's JWKS endpoint |
+| `stripe` | Stripe Checkout sessions, session retrieval, refunds (BDT) |
+| `nodemon` (dev) | Restarts the server on file changes (`npm run dev`) |
+
+## Test logins (placeholders only)
+
+Accounts live in the **client** app's Better Auth (`users` collection,
+shared MongoDB). These rows are **placeholders showing the expected
+accounts to create locally** — no credentials are stored in this
+repository. Register each account via the client's `/register` page
+with a password that follows the policy (≥ 6 characters, one uppercase
++ one lowercase), then keep the real local values in your own notes —
+never commit real passwords or `.env` values.
+
+| Role | Email (placeholder) | Password (placeholder) | Dashboard |
+| --- | --- | --- | --- |
+| Admin | `admin@example.com` | `<ADMIN_PASSWORD>` | `/dashboard/admin` (promote your local user: set `users.role` to `admin` in MongoDB) |
+| Seller | `seller@example.com` | `<SELLER_PASSWORD>` | `/dashboard/seller` (register choosing **Sell** → pending; an admin approves) |
+| User (buyer) | `user@example.com` | `<USER_PASSWORD>` | `/dashboard/user` (register choosing **Buy**) |
+
 ## Run locally
 
 ```bash
@@ -222,7 +253,7 @@ the last 6 months and are zero-filled server-side.
 | --- | --- | --- |
 | `GET /api/analytics/admin` | admin | `{users:{total,sellersPending,sellersApproved}, listings:{active,pending,sold,total}, orders:{total}, revenue:{total}, categoriesTotal, monthlyRevenue[], listingTrend[], orderTrend[], popularCategories[] (top 6 by listing count), pendingSellerApplications, approvalTrend[]}` |
 | `GET /api/analytics/seller` | seller (scoped to token user) | `{listings:{active,pending,sold,total}, ordersReceived, revenue:{total}, pendingShipments, monthlyRevenue[], recentOrders[]}` |
-| `GET /api/analytics/buyer` | logged-in (scoped to token user) | `{totalOrders, amountSpent, wishlistCount, recentOrders[], recentReviews[]}` |
+| `GET /api/analytics/buyer` | logged-in (scoped to token user) | `{totalOrders, amountSpent, monthlySpending[] (paid orders grouped by `paidAt` month, last 6 months, zero-filled — drives the buyer dashboard spending chart), wishlistCount, recentOrders[], recentReviews[]}` |
 
 ## Seed the 6 starter categories
 

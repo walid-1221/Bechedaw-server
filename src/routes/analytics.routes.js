@@ -291,7 +291,7 @@ router.get("/analytics/buyer", verifyAuth, async (req, res, next) => {
   try {
     const buyerId = new ObjectId(req.user.id);
 
-    const [orderStats, wishlistRows, recentOrders, recentReviews] = await Promise.all([
+    const [orderStats, wishlistRows, recentOrders, recentReviews, monthlySpendingRows] = await Promise.all([
       ordersStats({ buyerId }),
       User.collection()
         .aggregate([
@@ -301,6 +301,10 @@ router.get("/analytics/buyer", verifyAuth, async (req, res, next) => {
         .toArray(),
       Order.listOrders({ buyerId }, { skip: 0, limit: 5 }),
       Review.listReviews({ buyerId }, { skip: 0, limit: 5 }),
+      // Monthly spending: MongoDB aggregation over this buyer's paid
+      // (confirmed/shipped/delivered, not refunded) orders, grouped by
+      // paidAt month and zero-filled server-side for the last 6 months.
+      monthlyRevenue({ buyerId }),
     ]);
 
     res.status(200).json({
@@ -308,6 +312,7 @@ router.get("/analytics/buyer", verifyAuth, async (req, res, next) => {
       data: {
         totalOrders: orderStats.total,
         amountSpent: orderStats.revenue,
+        monthlySpending: monthlySpendingRows,
         wishlistCount: wishlistRows[0]?.wishlistCount || 0,
         recentOrders: recentOrders.docs.map(Order.serializeOrder),
         recentReviews: recentReviews.docs.map(Review.serializeReview),
