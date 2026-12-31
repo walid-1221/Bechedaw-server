@@ -12,7 +12,7 @@
     "seed:demo": "node src/seed/seedDemo.js"
   },
   "engines": {
-    "node": ">=20"
+    "node": "22.x"
   },
   "dependencies": {
     "cors": "^2.8.6",

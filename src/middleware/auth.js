@@ -1,11 +1,28 @@
-const { createRemoteJWKSet, jwtVerify } = require("jose");
 const config = require("../config/env");
 const { getDb } = require("../config/db");
 const { User, isBannedUser, toPublicUser } = require("../models/User");
 
-// Remote JWKS for the Better Auth JWT plugin (created once; jose caches
-// the fetched keys and refetches when it sees an unknown kid).
-const remoteJwks = config.jwksUrl ? createRemoteJWKSet(new URL(config.jwksUrl)) : null;
+// jose v6 is ESM-only ("type": "module"): require("jose") throws
+// ERR_REQUIRE_ESM on Node versions without require(esm) support
+// (including Vercel's runtime), which crashed serverless startup
+// with FUNCTION_INVOCATION_FAILED. Load it with dynamic import()
+// instead, lazily on the first authenticated request, and cache
+// both the module and the remote JWKS (jose caches the fetched
+// keys and refetches when it sees an unknown kid).
+let josePromise = null;
+let remoteJwks = null;
+
+function loadJose() {
+  if (!josePromise) {
+    josePromise = import("jose").then((mod) => {
+      if (config.jwksUrl && !remoteJwks) {
+        remoteJwks = mod.createRemoteJWKSet(new URL(config.jwksUrl));
+      }
+      return mod;
+    });
+  }
+  return josePromise;
+}
 
 function httpError(statusCode, message) {
   const error = new Error(message);
@@ -31,6 +48,20 @@ async function authenticate(req) {
   const token = getBearerToken(req);
   if (!token) {
     throw httpError(401, "Missing Authorization: Bearer <token> header.");
+  }
+  if (!config.jwksUrl) {
+    throw httpError(
+      503,
+      "Auth is not configured on the server (set BETTER_AUTH_URL or AUTH_JWKS_URL)."
+    );
+  }
+
+  let jwtVerify;
+  try {
+    ({ jwtVerify } = await loadJose());
+  } catch (error) {
+    console.error("Failed to load jose:", error.message);
+    throw httpError(503, "Auth is not available right now. Please try again.");
   }
   if (!remoteJwks) {
     throw httpError(
