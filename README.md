@@ -1,10 +1,29 @@
 # Bechedaw.com — Server (Assignment 10)
 
 Express + MongoDB (official native driver, no Mongoose) API server for
-Bechedaw.com, with
-CORS, dotenv, a central error
-handler, and `GET /health`. Runs locally with `npm run dev` and on
-Vercel as a serverless function via `api/index.js` + `vercel.json`.
+Bechedaw.com, with CORS, dotenv, a central error handler, and
+`GET /health`. Runs locally with `npm run dev` and on Vercel as a
+serverless function via `api/index.js` + `vercel.json`.
+
+**Live URL:** `https://<your-live-server-url>` — *placeholder until the
+production deployment exists; replace with the real Vercel URL after
+deploying (see “Deploy on Vercel” below).*
+
+**Purpose:** Backend for the Bechedaw.com marketplace — authentication
+verification, categories/listings, seller applications, Stripe (BDT)
+orders and refunds, reviews, wishlist, notifications, dashboard
+analytics (MongoDB aggregations) and the Gemini-powered assistant API.
+
+**Key features:**
+
+- JWT/JWKS auth verification with role, approved-seller and ban guards (roles always loaded fresh from MongoDB)
+- Categories + listings CRUD with search, filters, sorting, pagination and admin moderation (approve/reject/feature)
+- Seller applications and admin seller/user management with notifications on every decision
+- Stripe Checkout orders (server-side callbacks, idempotent paid/sold transitions, refunds) — test keys locally, live keys only in production
+- Reviews (delivered orders only), wishlist, and notifications
+- Aggregation-only analytics for admin/seller/buyer dashboards, including buyer monthly spending
+- Bechedaw Assistant endpoint (`POST /api/ai/chat`) with DB listing search + real Gemini replies (mock never in production)
+- Idempotent seeds: starter categories (`npm run seed:categories`) and demo data (`npm run seed:demo`)
 
 ## npm packages
 
@@ -57,6 +76,13 @@ Then open http://localhost:5000/health (or `/api/health`).
 | `CLIENT_URL` | `http://localhost:3000` | `https://<your-client-domain>.vercel.app` (comma-separate several origins if needed) |
 | `BETTER_AUTH_URL` | `http://localhost:3000` | `https://<your-client-domain>.vercel.app` (must match the client's exactly; JWKS is read from `{BETTER_AUTH_URL}/api/auth/jwks`) |
 | `AUTH_JWKS_URL` (optional) | — | Override only if JWKS is hosted elsewhere |
+| `STRIPE_SECRET_KEY` | Test-mode key (`sk_test_…`) locally | Live key only in the production deployment env — never commit a real value |
+| `SERVER_URL` | `http://localhost:5000` | `https://<your-server-domain>.vercel.app` (Stripe callback base URL) |
+| `STRIPE_MOCK` (optional) | Unset (set `true` only for local fake-session tests) | Never set |
+| `GEMINI_API_KEY` | Your Gemini API key (assistant disabled without it) | Same key, production env only |
+| `GEMINI_MODEL` (optional) | Unset (defaults to `gemini-3.5-flash-lite`) | Same, or your chosen available model |
+| `GEMINI_MOCK` (optional) | Unset (set `true` only for local fake-reply tests) | Never set — the server refuses mock replies in production |
+| `DEMO_PASSWORD` | Shared password for `npm run seed:demo` accounts (policy: ≥6 chars, upper + lower) | Not used in production |
 
 For Atlas: create a cluster, a database user, and allow network access
 from `0.0.0.0/0` (Vercel functions have dynamic IPs), then copy the SRV
@@ -75,6 +101,9 @@ itself responds.
 - Categories and listings — see below
 - Seller applications, admin seller management, notifications — see below
 - Orders & Stripe Checkout payments — see below
+- Reviews and wishlist — see below
+- Dashboard analytics (`GET /api/analytics/admin|seller|buyer`) — see below
+- Bechedaw Assistant: `POST /api/ai/chat` (logged-in, rate-limited; DB listing search + Gemini)
 
 ## Categories
 
@@ -93,11 +122,11 @@ Public responses include `listingCount` (approved listings only).
 ## Listings
 
 Listing fields: `title`, `description`, `price`, `categoryId`,
-`condition` (`new` | `used` | `refurbished`), `location`, `images`
+`condition` (`new` | `like-new` | `used` | `refurbished`), `location`, `images`
 (array of http(s) URLs, max 10; a single `image` URL is also accepted
-on input), `sellerId`, `status` (`pending` | `approved` | `rejected`),
-`featured`, `views`, timestamps. All input is validated (400 on
-invalid values); `sellerId`, `status`, `featured` and `views` in a
+on input), `sellerId`, `status` (`pending` | `approved` | `rejected` |
+`sold`), `isFeatured`, `sold`, `views`, timestamps. All input is validated (400 on
+invalid values); `sellerId`, `status`, `isFeatured` and `views` in a
 request body are always ignored — they are set by the server.
 
 | Endpoint | Access | Description |
@@ -125,9 +154,11 @@ case-insensitive match on title **or** description), `category`
 additionally accept a validated `status` filter (admin list also
 `sellerId`).
 
-To become an approved seller or an admin (no admin UI in this
-assignment): set `sellerStatus: "approved"` / `role: "admin"` on the
-user document in the `users` collection in MongoDB.
+To become an approved seller, use the admin dashboard (seller
+applications / sellers pages) or set `sellerStatus: "approved"` on the
+user document in MongoDB. To make an admin, set `role: "admin"` on the
+user document in the `users` collection in MongoDB (there is no
+self-service sign-up for admins).
 
 ## Seller applications & seller management
 
@@ -161,7 +192,7 @@ updates the user record, and creates a `notifications` document
 Reviewing an already-reviewed application or acting on a user who is
 not a pending seller returns 409.
 
-## Orders &amp; Stripe Checkout (BDT, test mode)
+## Orders &amp; Stripe Checkout (BDT)
 
 Orders (`orders` collection) snapshot the listing title/image, buyer,
 seller, amount and shipping address at purchase time; every order has
@@ -188,7 +219,8 @@ payment notifies the buyer (`payment_successful`); refunds notify both
 parties. Ownership is checked on every order action.
 
 Configuration: set `STRIPE_SECRET_KEY` to a **test-mode** key
-(`sk_test_…`) and `SERVER_URL` to this API's public base URL (used for
+(`sk_test_…`) for local development (live keys only in the production
+deployment env) and `SERVER_URL` to this API's public base URL (used for
 the Stripe success/cancel callback URLs), in `server/.env` / Vercel
 env vars — see `.env.example`. Without a key, checkout creation
 returns 503 before writing anything. For local automated tests only,
@@ -266,11 +298,29 @@ npm run seed:categories
 # or directly: node src/seed/seedCategories.js
 ```
 
-This upserts Electronics, Fashion, Home & Living, Vehicles,
-Books & Media, and Sports & Outdoors by slug, so running it again is
-safe (it updates instead of duplicating). It prints each category with
+This upserts Electronics, Furniture, Vehicles, Books, Fashion and
+Home Appliances by slug, so running it again is safe (it updates
+missing fields instead of duplicating). It prints each category with
 its approved-listing count when done. To run before any user exists is
 fine — categories don't depend on users.
+
+### Demo seed (`npm run seed:demo`)
+
+```bash
+# Requires: client dev server running (Better Auth sign-ups happen
+# there) and DEMO_PASSWORD set in server/.env.
+npm run seed:demo
+```
+
+Idempotent demo dataset: 3 approved demo sellers + 2 demo buyers
+(created through Better Auth, log in with `DEMO_PASSWORD`), 36
+available approved listings (6 per category, 8 featured, Unsplash
+images verified at seed time), plus 12 sold listings with delivered
+paid orders and reviews across the last 6 months. It never deletes
+or overwrites existing data — re-running only fills what is missing.
+Demo emails are `demo.seller1@example.com`, `demo.seller2@example.com`,
+`demo.seller3@example.com`, `demo.buyer1@example.com` and
+`demo.buyer2@example.com`.
 
 ## Authentication & authorization
 
@@ -297,9 +347,10 @@ server verifies them in `src/middleware/auth.js`:
    with `req.user = null`.
 
 Authorization always uses the freshly loaded DB record, never role
-claims from the token. There is no approve/ban UI in this assignment:
-approve a seller or ban a user by setting `sellerStatus` / `isBanned`,
-`banReason`, `banExpires` on the user document in MongoDB.
+claims from the token. Seller approvals and user bans are managed in
+the client admin dashboard; setting `sellerStatus` / `isBanned`,
+`banReason`, `banExpires` directly on the user document in MongoDB is
+the equivalent fallback.
 
 Unknown routes and errors go through the central handler in
 `src/middleware/errorHandler.js`, which returns JSON such as
@@ -312,8 +363,10 @@ Unknown routes and errors go through the central handler in
 3. Framework preset: **Other**, Root Directory: `./`. Leave the build
    command/output settings at their defaults — `vercel.json` rewrites all
    traffic to `api/index.js`.
-4. Add `MONGODB_URI`, `CLIENT_URL`, `BETTER_AUTH_URL` and
-   `NODE_ENV=production` under **Settings → Environment Variables**, then deploy.
+4. Add `MONGODB_URI`, `CLIENT_URL`, `BETTER_AUTH_URL`,
+   `NODE_ENV=production`, `STRIPE_SECRET_KEY` (live key), `SERVER_URL`
+   and `GEMINI_API_KEY` under **Settings → Environment Variables**
+   (see the full list in **Environment** above), then deploy.
 5. Deploy the client, then set this project's `CLIENT_URL` **and**
    `BETTER_AUTH_URL` to the client domain, set the client's
    `BETTER_AUTH_URL` to its own domain too, and redeploy both projects
