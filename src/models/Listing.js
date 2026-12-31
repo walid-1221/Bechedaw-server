@@ -12,7 +12,7 @@ function collection() {
   return db.collection("listings");
 }
 
-function serializeListing(doc) {
+function serializeListing(doc, options = {}) {
   if (!doc) return null;
   return {
     id: String(doc._id),
@@ -23,7 +23,15 @@ function serializeListing(doc) {
     condition: doc.condition,
     location: doc.location,
     images: Array.isArray(doc.images) ? doc.images : [],
-    sellerId: doc.sellerId ? String(doc.sellerId) : null,
+    // Seller identity is private-ish account data: anonymous/public
+    // responses pass includeSellerId:false and get null here. Signed-in
+    // owner/admin flows keep the id they need for ownership checks.
+    sellerId:
+      options.includeSellerId === false
+        ? null
+        : doc.sellerId
+          ? String(doc.sellerId)
+          : null,
     status: doc.status,
     isFeatured: Boolean(doc.isFeatured),
     sold: Boolean(doc.sold),

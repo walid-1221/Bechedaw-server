@@ -181,7 +181,9 @@ async function runList(req, res, options) {
   const { docs, total } = await Listing.listListings(filter, sort, pagination);
   res.status(200).json({
     success: true,
-    data: docs.map(Listing.serializeListing),
+    data: docs.map((doc) =>
+      Listing.serializeListing(doc, { includeSellerId: options.includeSellerId !== false })
+    ),
     pagination: paginationMeta(total, pagination),
   });
 }
@@ -255,7 +257,8 @@ router.get("/listings", async (req, res, next) => {
   try {
     const baseFilter = { status: "approved", sold: { $ne: true } };
 if (req.query.featured === "true") baseFilter.isFeatured = true;
-await runList(req, res, { baseFilter });
+// Public anonymous list: never expose seller account ids.
+await runList(req, res, { baseFilter, includeSellerId: false });
   } catch (error) {
     next(error);
   }
@@ -284,7 +287,13 @@ router.get("/listings/:id", optionalAuth, async (req, res, next) => {
     const sellerRating = await Review.getSellerRating(String(result.sellerId));
     res.status(200).json({
       success: true,
-      data: { ...Listing.serializeListing(result), sellerRating },
+      // Anonymous visitors get the full public listing + rating, but
+      // no seller account id (and never seller email/phone/address —
+      // those fields are not part of the listing document returned here).
+      data: {
+        ...Listing.serializeListing(result, { includeSellerId: Boolean(req.user) }),
+        sellerRating,
+      },
     });
   } catch (error) {
     next(error);
