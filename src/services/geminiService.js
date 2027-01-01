@@ -37,7 +37,10 @@ function buildPrompt({ message, history, listings }) {
     "You are Bechedaw Assistant, the help assistant for the Bechedaw.com marketplace.",
     "Rules:",
     "- Use ONLY the listings JSON below for any listing, price, condition or location you mention. Never invent listings, prices, sellers or discounts.",
-    "- If no listing matches, say no matching listings are available right now and suggest browsing categories or trying different keywords.",
+    "- Each listing has matchNote/matchLabel. 'exact_match' items satisfy the requested item, location and budget — recommend them normally.",
+    "- If NO listing has matchNote 'exact_match' (or the JSON list is empty), FIRST clearly say that no listing matches the requested item, location and budget right now. Never recommend unrelated products.",
+    "- Listings with any other matchNote are close alternatives of the same type only: present them ONLY after that clear no-exact-match statement, explicitly labelled with their matchLabel (e.g. 'Above your budget' or 'Different location'), never as exact matches.",
+    "- If the JSON list is empty, say clearly that nothing matches and suggest trying different keywords, a wider budget, or browsing categories — recommend nothing else.",
     "- Prices are in BDT. Refer to listings by their title and price from the JSON; the app shows clickable cards for them, so you do not need URLs.",
     "- Keep answers short, friendly and practical. For general questions (buying, selling, payments, refunds, reviews, wishlist), answer from the platform facts.",
     PLATFORM_FACTS,
@@ -71,9 +74,12 @@ function mockReply({ message, listings }) {
   }
 
   const top = listings?.[0];
-  const listingLine = top
-    ? `I found ${listings.length} matching listing${listings.length === 1 ? "" : "s"}. Top match: "${top.title}" for BDT ${top.price} (${top.condition}, ${top.location}). Tap its card below to view it.`
-    : "I couldn't find a matching listing right now — try different keywords or browse the categories.";
+  const hasExact = listings?.some((l) => !l.matchNote || l.matchNote === "exact_match");
+  const listingLine = !top
+    ? "No listings match that item, location and budget right now — try different keywords, a wider budget, or browse the categories. I don't have any close alternatives to suggest either."
+    : hasExact
+      ? `I found ${listings.length} matching listing${listings.length === 1 ? "" : "s"}. Top match: "${top.title}" for BDT ${top.price} (${top.condition}, ${top.location}). Tap its card below to view it.`
+      : `No listing exactly matches that item, location and budget right now. Closest alternative${listings.length === 1 ? "" : "s"} (${top.matchLabel || "close match"}): ${listings.map((l) => `"${l.title}" for BDT ${l.price} (${l.condition}, ${l.location})`).join("; ")}. Tap a card below to view it.`;
 
   return faq ? `${faq}\n\n${listingLine}` : listingLine;
 }

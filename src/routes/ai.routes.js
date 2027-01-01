@@ -131,34 +131,7 @@ function parseConditionIntent(message) {
   return null;
 }
 
-/**
- * Search approved, unsold listings in MongoDB from the user's message.
- * Returns safe listing fields only (no seller/contact data).
- */
-async function searchListingsForMessage(message) {
-  const baseMatch = { status: "approved", sold: { $ne: true } };
-  const match = { ...baseMatch };
-
-  const { min, max } = parsePriceIntent(message);
-  const priceFilter = {};
-  if (min !== null) priceFilter.$gte = min;
-  if (max !== null) priceFilter.$lte = max;
-  if (Object.keys(priceFilter).length) match.price = priceFilter;
-
-  const condition = parseConditionIntent(message);
-  if (condition) match.condition = condition;
-
-  const category = await findCategoryIntent(message);
-  if (category) match.categoryId = category._id;
-
-  const location = await findLocationIntent(message, baseMatch);
-  if (location) match.location = new RegExp(escapeRegExp(location), "i");
-
-  const tokens = tokenize(message).filter((word) => {
-    const categoryName = category ? String(category.name).toLowerCase() : "";
-    return !categoryName.split(/\s+/).includes(word);
-  });
-
+async function runScoredSearch(match, tokens, limit = 10) {
   const pipeline = [{ $match: match }];
   if (tokens.length) {
     const regex = tokens.map(escapeRegExp).join("|");
@@ -186,10 +159,11 @@ async function searchListingsForMessage(message) {
     });
     pipeline.push({ $sort: { _score: -1, isFeatured: -1, views: -1, createdAt: -1 } });
   } else {
+    pipeline.push({ $addFields: { _score: { $literal: 0 } } });
     pipeline.push({ $sort: { isFeatured: -1, views: -1, createdAt: -1 } });
   }
   pipeline.push(
-    { $limit: 5 },
+    { $limit: limit },
     {
       $project: {
         _id: 1,
@@ -203,11 +177,106 @@ async function searchListingsForMessage(message) {
         views: 1,
         isFeatured: 1,
         createdAt: 1,
+        _score: 1,
       },
     }
   );
-
   return Listing.collection().aggregate(pipeline).toArray();
+}
+
+function closeMatchLabel(doc, { min, max, locationIntent, locationRelaxed }) {
+  const parts = [];
+  if (max !== null && doc.price > max) parts.push("Above your budget");
+  if (min !== null && doc.price < min) parts.push("Below your requested minimum");
+  if (locationRelaxed && locationIntent) parts.push("Different location");
+  return parts.length ? parts.join(" · ") : "Close match";
+}
+
+function sortByPriceCloseness(docs, target) {
+  if (target === null) return docs;
+  return [...docs].sort(
+    (a, b) => Math.abs(a.price - target) - Math.abs(b.price - target) || b._score - a._score
+  );
+}
+
+/**
+ * Search approved, unsold listings in MongoDB from the user's message.
+ * Returns safe listing fields only (no seller/contact data).
+ *
+ * No-match behaviour: when nothing satisfies the requested item +
+ * location + budget together, this does NOT fall back to popular
+ * unrelated listings. It may return same-type close matches only
+ * (token/category-relevant), labelled via matchNote/matchLabel —
+ * first relaxing price, then location — or [] when even those do
+ * not exist, so the assistant can say so clearly.
+ */
+async function searchListingsForMessage(message) {
+  const baseMatch = { status: "approved", sold: { $ne: true } };
+
+  const { min, max } = parsePriceIntent(message);
+  const priceFilter = {};
+  if (min !== null) priceFilter.$gte = min;
+  if (max !== null) priceFilter.$lte = max;
+
+  const condition = parseConditionIntent(message);
+  const category = await findCategoryIntent(message);
+  const location = await findLocationIntent(message, baseMatch);
+
+  const itemTokens = tokenize(message).filter((word) => {
+    const categoryName = category ? String(category.name).toLowerCase() : "";
+    if (categoryName.split(/\s+/).includes(word)) return false;
+    if (location && word === location.toLowerCase()) return false;
+    return true;
+  });
+
+  const commonMatch = { ...baseMatch };
+  if (condition) commonMatch.condition = condition;
+  if (category) commonMatch.categoryId = category._id;
+
+  const strictMatch = { ...commonMatch };
+  if (Object.keys(priceFilter).length) strictMatch.price = priceFilter;
+  if (location) strictMatch.location = new RegExp(escapeRegExp(location), "i");
+
+  const strictDocs = await runScoredSearch(strictMatch, itemTokens, 10);
+  const relevant = itemTokens.length === 0 ? strictDocs : strictDocs.filter((d) => d._score > 0);
+  if (relevant.length) {
+    return relevant
+      .slice(0, 5)
+      .map((d) => ({ ...d, matchNote: "exact_match", matchLabel: "Exact match" }));
+  }
+
+  // Close matches of the same type only (item tokens and/or category
+  // define the type). Without a type, there is nothing close to offer.
+  if (!itemTokens.length && !category) return [];
+  const priceTarget = max !== null ? max : min;
+
+  // Step A: relax price, keep condition/category/location.
+  const relaxedPriceDocs = await runScoredSearch({ ...commonMatch, ...(location ? { location: new RegExp(escapeRegExp(location), "i") } : {}) }, itemTokens, 10);
+  const closeA = itemTokens.length ? relaxedPriceDocs.filter((d) => d._score > 0) : relaxedPriceDocs;
+  if (closeA.length) {
+    return sortByPriceCloseness(closeA, priceTarget)
+      .slice(0, 3)
+      .map((d) => ({
+        ...d,
+        matchNote: max !== null && d.price > max ? "above_budget" : "close_match",
+        matchLabel: closeMatchLabel(d, { min, max, locationIntent: location, locationRelaxed: false }),
+      }));
+  }
+
+  // Step B: relax price and location, keep condition/category + type.
+  const relaxedBothDocs = await runScoredSearch({ ...commonMatch }, itemTokens, 10);
+  const closeB = itemTokens.length ? relaxedBothDocs.filter((d) => d._score > 0) : relaxedBothDocs;
+  if (closeB.length) {
+    return sortByPriceCloseness(closeB, priceTarget)
+      .slice(0, 3)
+      .map((d) => ({
+        ...d,
+        matchNote: "different_location",
+        matchLabel: closeMatchLabel(d, { min, max, locationIntent: location, locationRelaxed: true }),
+      }));
+  }
+
+  return [];
 }
 
 function toModelListing(doc) {
@@ -220,6 +289,8 @@ function toModelListing(doc) {
     condition: doc.condition,
     location: doc.location || null,
     url: `/browse/${doc._id}`,
+    matchNote: doc.matchNote || "exact_match",
+    matchLabel: doc.matchLabel || "Exact match",
   };
 }
 
@@ -235,6 +306,8 @@ function toClientListing(doc) {
     isFeatured: Boolean(doc.isFeatured),
     views: doc.views || 0,
     createdAt: doc.createdAt ?? null,
+    matchNote: doc.matchNote || "exact_match",
+    matchLabel: doc.matchLabel || "Exact match",
   };
 }
 
